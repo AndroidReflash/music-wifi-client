@@ -53,7 +53,10 @@ pub fn change_ip(app: &mut App, ui: &mut Ui, state: &ChangeIpState) {
                 if ui
                     .add_sized(
                         [width, 32.0],
-                        TextEdit::singleline(&mut input).horizontal_align(egui::Align::Center),
+                        TextEdit::singleline(&mut input)
+                            .font(egui::FontId::proportional(16.0))
+                            .horizontal_align(egui::Align::Center)
+                            .vertical_align(egui::Align::Center),
                     )
                     .changed()
                 {
