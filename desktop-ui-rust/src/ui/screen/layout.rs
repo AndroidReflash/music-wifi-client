@@ -1,85 +1,58 @@
-use iced::widget::{column, container, image, row, stack, text, Space};
-use iced::{Background, Color, Element, Length};
+use eframe::egui::{self, Align, Color32, Layout, Sense, Ui, Vec2};
 
-use crate::app::{App, Message};
+use crate::app::App;
 
-use super::{controls, cover, marquee, seek_slider, song_list, top_bar, visualizer};
+use super::{controls, cover, marquee, seek_slider, song_list, top_bar};
+use crate::ui::theme::interface;
 
-pub fn layout<'a>(app: &'a App) -> Element<'a, Message> {
-    let interface = interface_color(app);
+pub fn layout(app: &mut App, ui: &mut Ui) {
+    let interface = interface(app);
+    let width = ui.available_width();
+    let height = ui.available_height();
 
-    let top = top_bar::top_bar(app, interface);
-    let left = song_list::song_list(app, interface);
+    ui.allocate_ui_with_layout(
+        Vec2::new(width, 60.0),
+        Layout::left_to_right(Align::Center),
+        |ui| top_bar::top_bar(app, ui, interface),
+    );
 
-    let cover_visible = app.settings.show_cover_image
-        && matches!(
-            (app.cover.as_ref(), app.current_track_index(), app.cover_for_index),
-            (Some(_), Some(current), Some(for_index)) if for_index == current
-        );
-    let note_visible = !cover_visible && !app.settings.show_cover && !app.settings.show_visualizer;
+    let body_height = (height - 60.0).max(0.0);
+    let left_width = width * 0.5;
+    let right_width = width - left_width;
 
-    let square: Element<'a, Message> = {
-        let mut layers = stack![];
-        if note_visible {
-            layers = layers.push(
-                container(crate::ui::icons::note::note(interface))
-                    .width(Length::Fill)
-                    .height(Length::Fill),
+    ui.allocate_ui_with_layout(
+        Vec2::new(width, body_height),
+        Layout::left_to_right(Align::Min),
+        |ui| {
+            ui.allocate_ui_with_layout(
+                Vec2::new(left_width, body_height),
+                Layout::top_down(Align::Min),
+                |ui| song_list::song_list(app, ui, interface),
             );
-        }
+            let (rect, _) = ui.allocate_exact_size(Vec2::new(1.0, body_height), Sense::hover());
+            ui.painter().rect_filled(rect, 0.0, interface);
+            let content_w = right_width - 25.0;
+            ui.allocate_ui_with_layout(
+                Vec2::new(content_w, body_height),
+                Layout::top_down(Align::Min),
+                |ui| right_column(app, ui, interface, content_w, body_height),
+            );
+        },
+    );
+}
 
-        if cover_visible {
-            if let (Some(handle), Some(current), Some(for_index)) =
-                (app.cover.as_ref(), app.current_track_index(), app.cover_for_index)
-            {
-                if for_index == current {
-                    layers = layers.push(
-                        container(
-                            image(handle.clone())
-                                .content_fit(iced::ContentFit::Cover)
-                                .width(Length::Fill)
-                                .height(Length::Fill),
-                        )
-                        .padding(1)
-                        .width(Length::Fill)
-                        .height(Length::Fill),
-                    );
-                }
-            }
-        }
+fn right_column(app: &mut App, ui: &mut Ui, interface: Color32, width: f32, height: f32) {
 
-        if app.settings.show_cover {
-            layers = layers.push(cover::view(
-                interface,
-                app.settings.cover_small,
-                app.spin_deg,
-            ));
-        }
+    ui.set_min_width(width);
+    ui.set_max_width(width);
 
-        layers = layers.push(visualizer::view(app, interface));
+    let cover_h = (height - 150.0).max(120.0);
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, cover_h), Sense::hover());
+    cover::draw(ui, app, rect, interface);
 
-        container(layers)
-            .width(Length::Fill)
-            .height(Length::FillPortion(1))
-            .into()
-    };
-
-    let mut right_col = column![
-        square,
-        marquee::marquee(app),
-        controls::controls(app, interface),
-        seek_slider::seek_slider(app, interface),
-    ]
-    .spacing(4)
-    .padding(iced::Padding {
-        top: 0.0,
-        right: 10.0,
-        bottom: 0.0,
-        left: 10.0,
-    })
-    .width(Length::FillPortion(1))
-    .height(Length::Fill)
-    .align_x(iced::Alignment::Center);
+    marquee::marquee(app, ui);
+    controls::controls(app, ui, interface);
+    seek_slider::seek_slider(app, ui, interface);
 
     if let Some(error) = app
         .player_error
@@ -88,31 +61,10 @@ pub fn layout<'a>(app: &'a App) -> Element<'a, Message> {
         .or(app.network_error.as_deref())
         .or(app.sound_error.as_deref())
     {
-        right_col = right_col.push(
-            text(error)
-                .size(12)
-                .color(Color::from_rgb(1.0, 0.45, 0.45)),
+        ui.label(
+            egui::RichText::new(error)
+                .size(12.0)
+                .color(egui::Color32::from_rgb(255, 115, 115)),
         );
     }
-
-    let right = right_col;
-
-    let divider = container(Space::new(1.0, Length::Fill))
-        .width(1)
-        .height(Length::Fill)
-        .style(move |_theme| container::Style {
-            background: Some(Background::Color(interface)),
-            ..container::Style::default()
-        });
-    let body = row![left, divider, right].width(Length::Fill).height(Length::Fill);
-
-    column![top, body]
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .into()
-}
-
-fn interface_color(app: &App) -> Color {
-    let (r, g, b, a) = app.settings.theme_color.rgba();
-    Color::from_rgba8(r, g, b, a as f32 / 255.0)
 }

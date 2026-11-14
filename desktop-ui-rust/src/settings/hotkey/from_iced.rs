@@ -1,5 +1,5 @@
-use iced::keyboard::key::Code;
-use iced::keyboard::{Modifiers, key::Physical};
+use iced_core::keyboard::key::Code;
+use iced_core::keyboard::{Modifiers, key::Physical};
 
 use super::binding::HotkeyBinding;
 use super::physical::PhysicalKeyId;

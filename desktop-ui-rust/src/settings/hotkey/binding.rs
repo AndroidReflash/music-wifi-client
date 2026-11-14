@@ -1,7 +1,7 @@
 use std::fmt;
 use std::str::FromStr;
 
-use iced::keyboard::Modifiers;
+use iced_core::keyboard::Modifiers;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use super::physical::PhysicalKeyId;
@@ -130,7 +130,7 @@ impl std::error::Error for HotkeyParseError {}
 #[cfg(test)]
 mod tests {
     use super::*;
-    use iced::keyboard::key::Code;
+    use iced_core::keyboard::key::Code;
 
     fn binding(ctrl: bool, alt: bool, shift: bool, key: PhysicalKeyId) -> HotkeyBinding {
         HotkeyBinding {

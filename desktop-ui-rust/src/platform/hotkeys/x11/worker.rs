@@ -1,9 +1,8 @@
 use std::collections::{BTreeSet, HashMap};
-use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use iced::futures::channel::mpsc as fmpsc;
 use x11rb::connection::Connection;
 use x11rb::protocol::xkb;
 use x11rb::protocol::xproto::{self, ConnectionExt as _, KeyButMask, Keycode, ModMask};
@@ -42,9 +41,9 @@ impl GlobalHotkeysHandle {
     }
 }
 
-pub fn spawn() -> (GlobalHotkeysHandle, fmpsc::UnboundedReceiver<GlobalHotkeyNotice>) {
+pub fn spawn() -> (GlobalHotkeysHandle, Receiver<GlobalHotkeyNotice>) {
     let (cmd_tx, cmd_rx) = mpsc::channel();
-    let (notice_tx, notice_rx) = fmpsc::unbounded();
+    let (notice_tx, notice_rx) = mpsc::channel();
 
     let _ = thread::Builder::new()
         .name("x11-global-hotkeys".to_owned())
@@ -53,7 +52,7 @@ pub fn spawn() -> (GlobalHotkeysHandle, fmpsc::UnboundedReceiver<GlobalHotkeyNot
     (GlobalHotkeysHandle { commands: cmd_tx }, notice_rx)
 }
 
-fn run(commands: Receiver<Command>, notices: fmpsc::UnboundedSender<GlobalHotkeyNotice>) {
+fn run(commands: Receiver<Command>, notices: Sender<GlobalHotkeyNotice>) {
     let conn = match RustConnection::connect(None) {
         Ok((conn, screen_num)) => (conn, screen_num),
         Err(error) => {
@@ -139,7 +138,7 @@ fn run(commands: Receiver<Command>, notices: fmpsc::UnboundedSender<GlobalHotkey
     }
 }
 
-fn drain_commands(commands: Receiver<Command>, notices: &fmpsc::UnboundedSender<GlobalHotkeyNotice>) {
+fn drain_commands(commands: Receiver<Command>, notices: &Sender<GlobalHotkeyNotice>) {
     while let Ok(command) = commands.recv() {
         match command {
             Command::Stop => {
@@ -339,7 +338,7 @@ struct WorkerState {
     conn: RustConnection,
     root: xproto::Window,
     keyboard: KeyboardInfo,
-    notices: fmpsc::UnboundedSender<GlobalHotkeyNotice>,
+    notices: Sender<GlobalHotkeyNotice>,
     grabbed: HashMap<GrabKey, HotkeyAction>,
     held: HashMap<Keycode, HotkeyAction>,
     repeating: HashMap<Keycode, RepeatState>,
@@ -508,7 +507,7 @@ impl WorkerState {
             return;
         }
 
-        let _ = self.notices.unbounded_send(GlobalHotkeyNotice::Action(action));
+        let _ = self.notices.send(GlobalHotkeyNotice::Action(action));
         if action.repeats() {
             self.repeating.insert(
                 ev.detail,
@@ -540,7 +539,7 @@ impl WorkerState {
             .collect();
 
         for (keycode, action) in due {
-            let _ = self.notices.unbounded_send(GlobalHotkeyNotice::Action(action));
+            let _ = self.notices.send(GlobalHotkeyNotice::Action(action));
             if let Some(state) = self.repeating.get_mut(&keycode) {
                 state.started = true;
                 state.next_at = now + REPEAT_INTERVAL;
@@ -557,6 +556,6 @@ fn keybut_state_bits(state: KeyButMask) -> u16 {
     state.into()
 }
 
-fn send_status(notices: &fmpsc::UnboundedSender<GlobalHotkeyNotice>, state: GlobalHotkeysState) {
-    let _ = notices.unbounded_send(GlobalHotkeyNotice::Status(state));
+fn send_status(notices: &Sender<GlobalHotkeyNotice>, state: GlobalHotkeysState) {
+    let _ = notices.send(GlobalHotkeyNotice::Status(state));
 }

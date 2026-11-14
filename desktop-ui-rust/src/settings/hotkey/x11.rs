@@ -1,4 +1,4 @@
-use iced::keyboard::key::Code;
+use iced_core::keyboard::key::Code;
 
 use super::physical::PhysicalKeyId;
 

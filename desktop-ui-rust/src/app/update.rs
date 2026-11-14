@@ -1,22 +1,21 @@
 use std::path::{Path, PathBuf};
 use std::thread;
 
-use iced::keyboard::key::{Code, Physical};
-use iced::widget::scrollable;
-use iced::{exit, Task};
+use eframe::egui;
+
 use player_core::{PlayerEvent, PlayerState, RepeatMode};
 
 use crate::platform::hotkeys;
 use crate::platform::hotkeys::x11::{GlobalHotkeyNotice, GlobalHotkeysState};
 use crate::repository::{NetworkNotice, NetworkStatus};
-use crate::settings::{self, binding_from_iced, HotkeyAction};
+use crate::settings::{self, binding_from_egui, HotkeyAction};
 
 use super::dialog::{
     ChangeIpState, ColorPickerState, Dialog, EqualizerState, FolderPickerState, HotkeysCaptureState,
 };
 use super::{App, Message};
 
-pub fn update(app: &mut App, message: Message) -> Task<Message> {
+pub fn update(app: &mut App, message: Message) {
     match message {
         Message::PlayerReady(player) => {
             player.set_volume(app.settings.volume);
@@ -53,9 +52,7 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
                 app.autoplay_pending,
                 app.tracks.len()
             );
-            if let Some(task) = maybe_autoplay(app) {
-                return task;
-            }
+            maybe_autoplay(app);
         }
         Message::PlayerFailed(error) => {
             app.player = None;
@@ -74,7 +71,7 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
             }
             app.refresh_snapshot();
             if matches!(event, PlayerEvent::TrackStarted { .. } | PlayerEvent::TrackFinished | PlayerEvent::QueueFinished) {
-                return maybe_load_cover(app);
+                maybe_load_cover(app);
             }
         }
         Message::Bands(bands) => {
@@ -84,7 +81,8 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
             if app.settings.is_local {
                 log::info!("autoplay: local playlist len={} pending={} player={} track={:?}", tracks.len(), app.autoplay_pending, app.player.is_some(), app.snapshot.as_ref().and_then(|s| s.track_index));
                 set_playlist(app, tracks, None);
-                return maybe_autoplay(app).unwrap_or_else(|| maybe_load_cover(app));
+                maybe_autoplay(app);
+                maybe_load_cover(app);
             }
         }
         Message::PlaylistFailed(reason) => {
@@ -108,19 +106,7 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
             if app.settings.show_visualizer && !app.bands.is_empty() {
                 crate::ui::screen::visualizer::smooth_bands(&mut app.smoothed_bands, &app.bands);
             }
-            return maybe_load_cover(app);
-        }
-        Message::ListScrolled(viewport) => {
-            app.list_viewport = Some(viewport);
-        }
-        Message::ListScrollTo(relative) => {
-            return scrollable::snap_to(
-                app.list_scrollable.clone(),
-                scrollable::RelativeOffset {
-                    x: 0.0,
-                    y: relative.clamp(0.0, 1.0),
-                },
-            );
+            maybe_load_cover(app);
         }
         Message::SearchToggled => {
             app.search_active = !app.search_active;
@@ -140,35 +126,10 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
                     app.player_error = Some(error.to_string());
                 }
             }
-            return maybe_load_cover(app);
+            maybe_load_cover(app);
         }
         Message::TitlePressed => {
-            if let Some(index) = app.current_track_index() {
-                let total = app.tracks.len();
-                if total == 0 {
-                    return Task::none();
-                }
-                let relative = if let Some(viewport) = app.list_viewport {
-                    let content_h = viewport.content_bounds().height;
-                    let view_h = viewport.bounds().height;
-                    let scrollable_h = (content_h - view_h).max(0.0);
-                    if scrollable_h > 0.0 {
-                        let row_h = content_h / total as f32;
-                        let target = index as f32 * row_h;
-                        (target / scrollable_h).clamp(0.0, 1.0)
-                    } else {
-                        0.0
-                    }
-                } else if total <= 1 {
-                    0.0
-                } else {
-                    index as f32 / (total - 1) as f32
-                };
-                return scrollable::snap_to(
-                    app.list_scrollable.clone(),
-                    scrollable::RelativeOffset { x: 0.0, y: relative },
-                );
-            }
+            app.list_scroll_to = app.current_track_index();
         }
         Message::PlayPausePressed => {
             app.autoplay_pending = false;
@@ -249,7 +210,7 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
             app.dialog = Some(Dialog::ChangeIp(ChangeIpState::new(
                 app.settings.server_address.clone(),
             )));
-            return refresh_output_devices();
+            refresh_output_devices(app);
         }
         Message::EqualizerPressed => {
             app.dialog = Some(Dialog::Equalizer(EqualizerState {
@@ -347,24 +308,20 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
             save(app);
             app.autoplay_pending = value;
             if value {
-                if let Some(task) = maybe_autoplay(app) {
-                    return task;
-                }
+                maybe_autoplay(app);
             }
         }
 
-        Message::CoverLoaded { index, rgba } => {
+        Message::CoverLoaded { index, image } => {
             if app.cover_loading == Some(index) {
                 app.cover_loading = None;
                 app.cover_for_index = Some(index);
-                app.cover = rgba.map(|(w, h, pixels)| {
-                    iced::widget::image::Handle::from_rgba(w, h, pixels)
-                });
+                app.cover = image;
             }
         }
 
         Message::SoundRefreshRequested => {
-            return refresh_output_devices();
+            refresh_output_devices(app);
         }
         Message::OutputDevicesLoaded(result) => match result {
             Ok(devices) => {
@@ -378,11 +335,7 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
         Message::OutputDevicePicked(name) => {
             app.settings.output_device = name.clone();
             save(app);
-            let player = app.player.clone();
-            return Task::perform(
-                async move { set_output_device_task(player, name).await },
-                Message::OutputDeviceApplied,
-            );
+            set_output_device(app, name);
         }
         Message::OutputDeviceApplied(result) => {
             if let Err(error) = result {
@@ -440,7 +393,7 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
         Message::FolderPickerOpen => {
             let start = folder_start(app);
             app.dialog = Some(Dialog::FolderPicker(FolderPickerState::loading(start.clone())));
-            return load_folder(start);
+            load_folder(app, start);
         }
         Message::FolderPickerUp => {
             if let Some(Dialog::FolderPicker(state)) = &app.dialog {
@@ -450,12 +403,12 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
                     .map(Path::to_path_buf)
                     .unwrap_or_else(|| state.current.clone());
                 app.dialog = Some(Dialog::FolderPicker(FolderPickerState::loading(parent.clone())));
-                return load_folder(parent);
+                load_folder(app, parent);
             }
         }
         Message::FolderPickerEnter(path) => {
             app.dialog = Some(Dialog::FolderPicker(FolderPickerState::loading(path.clone())));
-            return load_folder(path);
+            load_folder(app, path);
         }
         Message::FolderPickerLoaded { path, entries } => {
             if let Some(Dialog::FolderPicker(state)) = &mut app.dialog {
@@ -515,13 +468,17 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
         }
 
         Message::KeyPressed {
-            physical_key,
+            key,
             modifiers,
+            repeat,
         } => {
-            return handle_key_press(app, physical_key, modifiers);
+            handle_key_press(app, key, modifiers, repeat);
         }
-        Message::KeyReleased => {
-            app.pressed_keys.clear();
+        Message::KeyReleased(key) => {
+            if let Some(code) = crate::settings::code_from_egui(key) {
+                app.pressed_keys
+                    .remove(&crate::settings::PhysicalKeyId::Code(code));
+            }
         }
         Message::WindowUnfocused => {
             app.pressed_keys.clear();
@@ -531,7 +488,7 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
                 app.global_hotkeys_state = state;
             }
             GlobalHotkeyNotice::Action(action) => {
-                return perform_action(app, action);
+                perform_action(app, action);
             }
         },
 
@@ -543,8 +500,8 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
                 error,
             } => {
                 if generation != app.network_generation || app.settings.is_local || address != app.settings.server_address.trim() {
-                    return Task::none();
-                }
+                    // stale response
+                } else {
                 app.network_status = status.clone();
                 app.network_error = error.clone();
                 if matches!(status, NetworkStatus::Connected) {
@@ -564,6 +521,7 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
                         app.playlist_error = error;
                     }
                 }
+                }
             }
             NetworkNotice::Playlist {
                 generation,
@@ -571,63 +529,56 @@ pub fn update(app: &mut App, message: Message) -> Task<Message> {
                 tracks,
             } => {
                 if generation != app.network_generation || app.settings.is_local || address != app.settings.server_address.trim() {
-                    return Task::none();
+                    // stale response
+                } else {
+                    log::info!("autoplay: network playlist len={} pending={} player={} track={:?}", tracks.len(), app.autoplay_pending, app.player.is_some(), app.snapshot.as_ref().and_then(|s| s.track_index));
+                    set_playlist(app, tracks, None);
+                    maybe_autoplay(app);
+                    maybe_load_cover(app);
                 }
-                log::info!("autoplay: network playlist len={} pending={} player={} track={:?}", tracks.len(), app.autoplay_pending, app.player.is_some(), app.snapshot.as_ref().and_then(|s| s.track_index));
-                set_playlist(app, tracks, None);
-                return maybe_autoplay(app).unwrap_or_else(|| maybe_load_cover(app));
             }
             NetworkNotice::SseRefresh {
                 generation,
                 address,
             } => {
                 if generation != app.network_generation || app.settings.is_local || address != app.settings.server_address.trim() {
-                    return Task::none();
+                    // stale response
+                } else {
+                    app.network.refresh_playlist();
                 }
-                app.network.refresh_playlist();
             }
         },
 
-        Message::CloseRequested(id) => {
-            app.global_hotkeys.stop();
-            app.network.stop();
-            let watcher = app.playback.take_watcher();
-            let player = app.player.take();
-            thread::spawn(move || {
-                if let Some(watcher) = watcher {
-                    watcher.stop();
-                }
-                if let Some(player) = player {
-                    let _ = player.shutdown();
-                }
-            });
-            return Task::batch([iced::window::close(id), exit()]);
-        }
     }
-    Task::none()
 }
 
 fn handle_key_press(
     app: &mut App,
-    physical_key: Physical,
-    modifiers: iced::keyboard::Modifiers,
-) -> Task<Message> {
+    key: egui::Key,
+    modifiers: egui::Modifiers,
+    repeat: bool,
+) {
     if matches!(&app.dialog, Some(Dialog::HotkeysCapture(_))) {
-        if physical_key == Physical::Code(Code::Escape) {
-            return Task::done(Message::DialogDismiss);
+        if key == egui::Key::Escape {
+            app.dialog = None;
+            app.pressed_keys.clear();
+            return;
         }
-        if let Some(binding) = binding_from_iced(physical_key, modifiers) {
-            return Task::done(Message::HotkeyCaptured(Some(binding)));
+        if repeat {
+            return;
         }
-        return Task::none();
+        if let Some(binding) = binding_from_egui(key, modifiers) {
+            update(app, Message::HotkeyCaptured(Some(binding)));
+        }
+        return;
     }
 
     if app.search_active {
-        return Task::none();
+        return;
     }
 
-    let Some(binding) = binding_from_iced(physical_key, modifiers) else {
-        return Task::none();
+    let Some(binding) = binding_from_egui(key, modifiers) else {
+        return;
     };
 
     let action = app
@@ -636,17 +587,17 @@ fn handle_key_press(
         .iter()
         .find_map(|(action, bound)| if *bound == binding { Some(*action) } else { None });
     let Some(action) = action else {
-        return Task::none();
+        return;
     };
 
     if app.pressed_keys.contains(&binding.key) && !action.repeats() {
-        return Task::none();
+        return;
     }
     app.pressed_keys.insert(binding.key);
-    perform_action(app, action)
+    perform_action(app, action);
 }
 
-fn perform_action(app: &mut App, action: HotkeyAction) -> Task<Message> {
+fn perform_action(app: &mut App, action: HotkeyAction) {
     app.autoplay_pending = false;
     match action {
         HotkeyAction::Shuffle => {
@@ -657,7 +608,6 @@ fn perform_action(app: &mut App, action: HotkeyAction) -> Task<Message> {
                     app.player_error = Some(error.to_string());
                 }
             }
-            Task::none()
         }
         HotkeyAction::Previous => {
             if let Some(player) = &app.player {
@@ -665,7 +615,6 @@ fn perform_action(app: &mut App, action: HotkeyAction) -> Task<Message> {
                     app.player_error = Some(error.to_string());
                 }
             }
-            Task::none()
         }
         HotkeyAction::PlayPause => {
             if let Some(player) = &app.player {
@@ -679,7 +628,6 @@ fn perform_action(app: &mut App, action: HotkeyAction) -> Task<Message> {
                     app.player_error = Some(error.to_string());
                 }
             }
-            Task::none()
         }
         HotkeyAction::Next => {
             if let Some(player) = &app.player {
@@ -687,7 +635,6 @@ fn perform_action(app: &mut App, action: HotkeyAction) -> Task<Message> {
                     app.player_error = Some(error.to_string());
                 }
             }
-            Task::none()
         }
         HotkeyAction::Repeat => {
             app.settings.repeat = !app.settings.repeat;
@@ -697,7 +644,6 @@ fn perform_action(app: &mut App, action: HotkeyAction) -> Task<Message> {
                     app.player_error = Some(error.to_string());
                 }
             }
-            Task::none()
         }
         HotkeyAction::Rewind => {
             let delta = 5_000i64;
@@ -708,7 +654,6 @@ fn perform_action(app: &mut App, action: HotkeyAction) -> Task<Message> {
                     app.player_error = Some(error.to_string());
                 }
             }
-            Task::none()
         }
         HotkeyAction::Forward => {
             let delta = 5_000u64;
@@ -719,7 +664,6 @@ fn perform_action(app: &mut App, action: HotkeyAction) -> Task<Message> {
                     app.player_error = Some(error.to_string());
                 }
             }
-            Task::none()
         }
         HotkeyAction::VolumeDown => {
             let next = (app.settings.volume - 0.05).max(0.0);
@@ -728,7 +672,6 @@ fn perform_action(app: &mut App, action: HotkeyAction) -> Task<Message> {
             if let Some(player) = &app.player {
                 player.set_volume(next);
             }
-            Task::none()
         }
         HotkeyAction::VolumeUp => {
             let next = (app.settings.volume + 0.05).min(1.0);
@@ -737,7 +680,6 @@ fn perform_action(app: &mut App, action: HotkeyAction) -> Task<Message> {
             if let Some(player) = &app.player {
                 player.set_volume(next);
             }
-            Task::none()
         }
     }
 }
@@ -758,36 +700,41 @@ fn set_playlist(app: &mut App, tracks: Vec<player_core::TrackData>, error: Optio
     app.selected_track = None;
     app.cover = None;
     app.cover_for_index = None;
+    app.cover_texture = None;
+    app.cover_texture_for = None;
     app.cover_loading = None;
     app.smoothed_bands.clear();
     apply_queue(app);
     app.refresh_snapshot();
 }
 
-fn maybe_autoplay(app: &mut App) -> Option<Task<Message>> {
+fn maybe_autoplay(app: &mut App) {
     if !app.autoplay_pending || app.tracks.is_empty() {
         log::info!("autoplay: skip pending={} tracks={}", app.autoplay_pending, app.tracks.len());
-        return None;
+        return;
     }
     let Some(player) = app.player.as_ref() else {
         log::info!("autoplay: skip no player");
-        return None;
+        return;
     };
     let track_index = app.snapshot.as_ref().and_then(|s| s.track_index);
     if track_index.is_some() {
         log::info!("autoplay: skip already playing track={track_index:?}");
         app.autoplay_pending = false;
-        return None;
+        return;
     }
-    let index = random_index(app.tracks.len())? as u32;
+    let Some(index) = random_index(app.tracks.len()) else {
+        return;
+    };
+    let index = index as u32;
     log::info!("autoplay: start track {index}/{}", app.tracks.len());
     app.autoplay_pending = false;
     if let Err(error) = player.play_track(index) {
         log::info!("autoplay: play_track failed: {error}");
         app.player_error = Some(error.to_string());
-        return None;
+        return;
     }
-    Some(maybe_load_cover(app))
+    maybe_load_cover(app);
 }
 
 fn random_index(len: usize) -> Option<usize> {
@@ -834,28 +781,25 @@ fn eq_gains(app: &App) -> Vec<f32> {
     gains
 }
 
-fn refresh_output_devices() -> Task<Message> {
-    Task::perform(
-        async {
-            tokio::task::spawn_blocking(|| {
-                player_core::output_devices().map_err(|e| e.to_string())
-            })
-            .await
-            .unwrap_or_else(|e| Err(e.to_string()))
-        },
-        Message::OutputDevicesLoaded,
-    )
+fn refresh_output_devices(app: &App) {
+    let tx = app.tx.clone();
+    thread::spawn(move || {
+        let result = player_core::output_devices().map_err(|e| e.to_string());
+        let _ = tx.send(Message::OutputDevicesLoaded(result));
+    });
 }
 
-async fn set_output_device_task(
-    player: Option<std::sync::Arc<player_core::Player>>,
-    name: String,
-) -> Result<(), String> {
-    let Some(player) = player else {
-        return Err("плеер не готов".to_owned());
+fn set_output_device(app: &App, name: String) {
+    let Some(player) = app.player.clone() else {
+        let _ = app.tx.send(Message::OutputDeviceApplied(Err("плеер не готов".to_owned())));
+        return;
     };
-    let device = if name.trim().is_empty() { None } else { Some(name) };
-    player.set_output_device(device).map_err(|e| e.to_string())
+    let tx = app.tx.clone();
+    thread::spawn(move || {
+        let device = if name.trim().is_empty() { None } else { Some(name) };
+        let result = player.set_output_device(device).map_err(|e| e.to_string());
+        let _ = tx.send(Message::OutputDeviceApplied(result));
+    });
 }
 
 fn folder_start(app: &App) -> PathBuf {
@@ -867,20 +811,12 @@ fn folder_start(app: &App) -> PathBuf {
     current.unwrap_or_else(|| PathBuf::from("/"))
 }
 
-fn load_folder(path: PathBuf) -> Task<Message> {
-    Task::perform(
-        async move { tokio_blocking_read_folder(path).await },
-        |(path, entries)| Message::FolderPickerLoaded { path, entries },
-    )
-}
-
-async fn tokio_blocking_read_folder(path: PathBuf) -> (PathBuf, Result<Vec<PathBuf>, String>) {
-    let p = path.clone();
-    let result = std::thread::spawn(move || read_folder_sync(p)).join();
-    match result {
-        Ok(value) => value,
-        Err(_) => (path, Err("чтение папки прервано".to_owned())),
-    }
+fn load_folder(app: &App, path: PathBuf) {
+    let tx = app.tx.clone();
+    thread::spawn(move || {
+        let entries = read_folder_sync(path.clone()).1;
+        let _ = tx.send(Message::FolderPickerLoaded { path, entries });
+    });
 }
 
 fn read_folder_sync(path: PathBuf) -> (PathBuf, Result<Vec<PathBuf>, String>) {
@@ -913,6 +849,8 @@ fn restart_watcher(app: &mut App) {
     app.selected_track = None;
     app.cover = None;
     app.cover_for_index = None;
+    app.cover_texture = None;
+    app.cover_texture_for = None;
     app.cover_loading = None;
     app.smoothed_bands.clear();
     if let Some(player) = &app.player {
@@ -920,34 +858,35 @@ fn restart_watcher(app: &mut App) {
     }
 }
 
-fn maybe_load_cover(app: &mut App) -> Task<Message> {
+fn maybe_load_cover(app: &mut App) {
     if !app.settings.show_cover_image {
-        return Task::none();
+        return;
     }
     let Some(index) = app.current_track_index() else {
-        return Task::none();
+        return;
     };
     if app.cover_for_index == Some(index) || app.cover_loading == Some(index) {
-        return Task::none();
+        return;
     }
     let Some(track) = app.tracks.get(index) else {
-        return Task::none();
+        return;
     };
     let uri = track.track_url.clone();
     app.cover_loading = Some(index);
-    Task::perform(
-        async move {
-            tokio::task::spawn_blocking(move || decode_cover(uri))
-                .await
-                .unwrap_or(None)
-        },
-        move |rgba| Message::CoverLoaded { index, rgba },
-    )
+    let tx = app.tx.clone();
+    thread::spawn(move || {
+        let image = decode_cover(uri);
+        let _ = tx.send(Message::CoverLoaded { index, image });
+    });
 }
 
-fn decode_cover(uri: String) -> Option<(u32, u32, Vec<u8>)> {
+fn decode_cover(uri: String) -> Option<super::CoverImage> {
     let bytes = player_core::track_cover(uri).ok().flatten()?;
     let image = image::load_from_memory(&bytes).ok()?.into_rgba8();
-    let (w, h) = image.dimensions();
-    Some((w, h, image.into_raw()))
+    let (width, height) = image.dimensions();
+    Some(super::CoverImage {
+        width: width as usize,
+        height: height as usize,
+        pixels: image.into_raw(),
+    })
 }

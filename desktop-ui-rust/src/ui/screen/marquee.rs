@@ -1,104 +1,59 @@
-use iced::alignment;
-use iced::mouse;
-use iced::widget::canvas::{self, Canvas, Geometry, Path, Stroke, Text};
-use iced::widget::{container, mouse_area};
-use iced::{Color, Element, Length, Point, Rectangle, Renderer, Size, Theme};
+use eframe::egui::{Color32, FontId, Pos2, Sense, Ui, Vec2};
 
-use crate::app::{App, Message};
+use crate::app::{update, App, Message};
 
-pub fn marquee<'a>(app: &'a App) -> Element<'a, Message> {
+pub fn marquee(app: &mut App, ui: &mut Ui) {
+    let width = ui.available_width();
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 30.0), Sense::click());
     let title = app.current_title();
-    let scroll = app.marquee_scroll;
-    mouse_area(
-        container(
-            Canvas::new(Marquee { title, scroll })
-                .width(Length::Fill)
-                .height(Length::Fixed(30.0)),
-        )
-        .width(Length::Fill)
-        .height(Length::Fixed(30.0))
-        .clip(true),
-    )
-    .on_press(Message::TitlePressed)
-    .into()
-}
-
-struct Marquee {
-    title: String,
-    scroll: f32,
-}
-
-impl canvas::Program<Message> for Marquee {
-    type State = ();
-
-    fn draw(
-        &self,
-        _state: &Self::State,
-        renderer: &Renderer,
-        _theme: &Theme,
-        bounds: Rectangle,
-        _cursor: mouse::Cursor,
-    ) -> Vec<Geometry> {
-        let mut frame = canvas::Frame::new(renderer, bounds.size());
-        if self.title.is_empty() {
-            return vec![frame.into_geometry()];
-        }
-        let size = 18.0;
-        let approx_width = self.title.chars().count() as f32 * size * 0.5;
-        let view_w = bounds.width;
-        let speed = 25.0;
-        let pause = 2.0;
-        let y = bounds.height / 2.0;
-
-        let fits = approx_width <= view_w || view_w <= 1.0;
-        let (x, align) = if fits {
-            (view_w / 2.0, alignment::Horizontal::Center)
+    if !title.is_empty() {
+        let white = ui.painter().layout_no_wrap(
+            title.clone(),
+            FontId::proportional(18.0),
+            Color32::WHITE,
+        );
+        let black = ui.painter().layout_no_wrap(
+            title,
+            FontId::proportional(18.0),
+            Color32::BLACK,
+        );
+        let text_w = white.size().x;
+        let view_w = rect.width();
+        let fits = text_w <= view_w || view_w <= 1.0;
+        let offset = if fits {
+            0.0
         } else {
-            let max_scroll = (approx_width - view_w).max(0.0);
-            let half = max_scroll / 2.0;
-            let dur = (max_scroll / speed).max(0.001);
-            let period = pause + dur + pause + dur;
-            let t = self.scroll.rem_euclid(period);
-            let offset = if t < pause {
-                0.0
-            } else if t < pause + dur {
-                let p = (t - pause) / dur;
-                let e = 1.0 - (1.0 - p) * (1.0 - p);
-                -e * max_scroll
-            } else if t < pause + dur + pause {
-                -max_scroll
-            } else {
-                let p = (t - (pause + dur + pause)) / dur;
-                let e = 1.0 - (1.0 - p) * (1.0 - p);
-                -max_scroll + e * max_scroll
-            };
-            (view_w / 2.0 + half + offset, alignment::Horizontal::Center)
+            marquee_offset(app.marquee_scroll, text_w - view_w)
         };
-
-        let base = Point::new(x, y);
-        let outline = Text {
-            content: self.title.clone(),
-            position: base,
-            color: Color::BLACK,
-            size: iced::Pixels(size),
-            horizontal_alignment: align,
-            vertical_alignment: alignment::Vertical::Center,
-            ..Text::default()
-        };
+        let x = rect.center().x - text_w / 2.0 + offset;
+        let pos = Pos2::new(x, rect.center().y - white.size().y / 2.0);
         for (dx, dy) in [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0)] {
-            let mut t = outline.clone();
-            t.position = Point::new(base.x + dx, base.y + dy);
-            frame.fill_text(t);
+            ui.painter().galley(pos + Vec2::new(dx, dy), black.clone(), Color32::BLACK);
         }
-        frame.fill_text(Text {
-            content: self.title.clone(),
-            position: base,
-            color: Color::WHITE,
-            size: iced::Pixels(size),
-            horizontal_alignment: align,
-            vertical_alignment: alignment::Vertical::Center,
-            ..Text::default()
-        });
-        vec![frame.into_geometry()]
+        ui.painter().galley(pos, white, Color32::WHITE);
+    }
+    if response.clicked() {
+        update(app, Message::TitlePressed);
+    }
+}
+
+fn marquee_offset(scroll: f32, max_scroll: f32) -> f32 {
+    let speed = 25.0;
+    let pause = 2.0;
+    let dur = (max_scroll / speed).max(0.001);
+    let period = pause + dur + pause + dur;
+    let t = scroll.rem_euclid(period);
+    if t < pause {
+        0.0
+    } else if t < pause + dur {
+        let p = (t - pause) / dur;
+        let e = 1.0 - (1.0 - p) * (1.0 - p);
+        -e * max_scroll
+    } else if t < pause + dur + pause {
+        -max_scroll
+    } else {
+        let p = (t - (pause + dur + pause)) / dur;
+        let e = 1.0 - (1.0 - p) * (1.0 - p);
+        -max_scroll + e * max_scroll
     }
 }

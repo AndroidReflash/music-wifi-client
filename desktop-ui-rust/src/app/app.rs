@@ -1,8 +1,9 @@
 use std::collections::HashSet;
+use std::sync::mpsc::{Receiver, Sender};
 use std::sync::Arc;
 use std::time::Instant;
 
-use iced::widget::{image, scrollable};
+use eframe::egui;
 use player_core::{Player, PlayerSnapshot, TrackData};
 
 use crate::settings::{self, PhysicalKeyId, Settings};
@@ -10,20 +11,30 @@ use crate::platform::hotkeys::x11::{GlobalHotkeyNotice, GlobalHotkeysHandle, Glo
 use crate::repository::{NetworkHandle, NetworkNotice, NetworkStatus};
 
 use super::dialog::Dialog;
-use super::player::{ChannelStream, PlayerHandle};
+use super::message::Message;
+use super::player::PlayerHandle;
+
+#[derive(Clone)]
+pub struct CoverImage {
+    pub width: usize,
+    pub height: usize,
+    pub pixels: Vec<u8>,
+}
 
 pub struct App {
     pub settings: Settings,
     pub playback: PlayerHandle,
     pub network: NetworkHandle,
-    pub network_notices: ChannelStream<NetworkNotice>,
+    pub network_notices: Receiver<NetworkNotice>,
     pub player: Option<Arc<Player>>,
     pub tracks: Vec<TrackData>,
     pub snapshot: Option<PlayerSnapshot>,
     pub bands: Vec<f64>,
     pub smoothed_bands: Vec<f32>,
-    pub cover: Option<image::Handle>,
+    pub cover: Option<CoverImage>,
     pub cover_for_index: Option<usize>,
+    pub cover_texture: Option<egui::TextureHandle>,
+    pub cover_texture_for: Option<usize>,
     pub cover_loading: Option<usize>,
     pub spin_deg: f32,
     pub last_tick: Option<Instant>,
@@ -32,8 +43,7 @@ pub struct App {
     pub network_status: NetworkStatus,
     pub network_error: Option<String>,
     pub network_generation: u64,
-    pub list_scrollable: scrollable::Id,
-    pub list_viewport: Option<scrollable::Viewport>,
+    pub list_scroll_to: Option<usize>,
     pub search_active: bool,
     pub search_query: String,
     pub selected_track: Option<usize>,
@@ -47,19 +57,15 @@ pub struct App {
     pub eq_max_db: f32,
     pub pressed_keys: HashSet<PhysicalKeyId>,
     pub global_hotkeys: GlobalHotkeysHandle,
-    pub global_hotkeys_notices: ChannelStream<GlobalHotkeyNotice>,
+    pub global_hotkeys_notices: Receiver<GlobalHotkeyNotice>,
     pub global_hotkeys_state: GlobalHotkeysState,
     pub autoplay_pending: bool,
-}
-
-impl Default for App {
-    fn default() -> Self {
-        Self::load()
-    }
+    pub tx: Sender<Message>,
+    pub rx: Receiver<Message>,
 }
 
 impl App {
-    pub fn load() -> Self {
+    pub fn load(tx: Sender<Message>, rx: Receiver<Message>) -> Self {
         let settings = match settings::load() {
             Ok(settings) => settings,
             Err(error) => {
@@ -69,15 +75,14 @@ impl App {
         };
 
         let playback = PlayerHandle::start(settings.folder_address.clone());
-        let network = NetworkHandle::start();
-        let network_notices = network.notices();
+        let (network, network_notices) = NetworkHandle::start();
 
         let eq_bands_hz = vec![
             31.0, 62.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0,
         ];
 
         let (global_hotkeys, global_notices_rx) = crate::platform::hotkeys::x11::spawn();
-        let global_hotkeys_notices = ChannelStream::new(std::sync::Arc::new(std::sync::Mutex::new(global_notices_rx)));
+        let global_hotkeys_notices = global_notices_rx;
         let global_hotkeys_state = if settings.hotkeys_global && crate::platform::hotkeys::wayland_session() {
             GlobalHotkeysState::Unavailable(crate::platform::hotkeys::wayland::unavailable_reason())
         } else {
@@ -100,6 +105,8 @@ impl App {
             smoothed_bands: Vec::new(),
             cover: None,
             cover_for_index: None,
+            cover_texture: None,
+            cover_texture_for: None,
             cover_loading: None,
             spin_deg: 0.0,
             last_tick: None,
@@ -108,8 +115,7 @@ impl App {
             network_status: NetworkStatus::Disconnected,
             network_error: None,
             network_generation: 0,
-            list_scrollable: scrollable::Id::unique(),
-            list_viewport: None,
+            list_scroll_to: None,
             search_active: false,
             search_query: String::new(),
             selected_track: None,
@@ -126,6 +132,8 @@ impl App {
             global_hotkeys_notices,
             global_hotkeys_state,
             autoplay_pending,
+            tx,
+            rx,
         };
         app.sync_source();
         app
@@ -155,6 +163,8 @@ impl App {
             self.selected_track = None;
             self.cover = None;
             self.cover_for_index = None;
+            self.cover_texture = None;
+            self.cover_texture_for = None;
             self.cover_loading = None;
             self.smoothed_bands.clear();
             if let Some(player) = &self.player {

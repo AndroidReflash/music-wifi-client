@@ -59,7 +59,7 @@ impl Default for Settings {
 mod tests {
     use super::*;
     use crate::settings::PhysicalKeyId;
-    use iced::keyboard::key::Code;
+    use iced_core::keyboard::key::Code;
 
     #[test]
     fn defaults_match_desktop_behavior() {

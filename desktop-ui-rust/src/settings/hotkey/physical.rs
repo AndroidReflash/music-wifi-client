@@ -1,7 +1,7 @@
 use std::fmt;
 use std::str::FromStr;
 
-use iced::keyboard::key::{Code, NativeCode, Physical};
+use iced_core::keyboard::key::{Code, NativeCode, Physical};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]

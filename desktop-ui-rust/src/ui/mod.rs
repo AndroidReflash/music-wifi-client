@@ -5,5 +5,4 @@ mod theme;
 mod view;
 pub mod widgets;
 
-pub use theme::theme;
 pub use view::view;

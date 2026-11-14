@@ -1,44 +1,42 @@
-use iced::widget::{button, container, row, text, text_input, Space};
-use iced::{Alignment, Background, Border, Color, Element, Length};
+use eframe::egui::{self, Align, Color32, Frame, Layout, TextEdit, Ui, Vec2};
 
-use crate::app::{App, Message};
-use crate::ui::icons;
+use crate::app::{update, App, Message};
 
-pub fn top_bar<'a>(app: &'a App, interface: Color) -> Element<'a, Message> {
+use crate::ui::icons::Icon;
+use crate::ui::widgets::icon_button;
+
+pub fn top_bar(app: &mut App, ui: &mut Ui, _interface: Color32) {
+    ui.set_min_height(60.0);
     if app.search_active {
-        search_bar(app)
+        search_bar(app, ui);
     } else {
-        status_bar(app, interface)
+        status_bar(app, ui);
     }
 }
 
-fn search_bar<'a>(app: &'a App) -> Element<'a, Message> {
-    let input = text_input("Поиск треков...", &app.search_query)
-        .on_input(Message::SearchQueryChanged)
-        .padding(8)
-        .size(18);
-    let close = button(icons::close::close(24.0, Color::WHITE))
-        .on_press(Message::SearchToggled)
-        .padding(4)
-        .style(icon_button);
-    container(
-        row![
-            icons::search::search(24.0, Color::WHITE),
-            Space::with_width(12),
-            input,
-            Space::with_width(8),
-            close,
-        ]
-        .align_y(Alignment::Center),
-    )
-    .width(Length::Fill)
-    .height(Length::Fixed(60.0))
-    .padding([0, 10])
-    .center_y(Length::Fixed(60.0))
-    .into()
+fn search_bar(app: &mut App, ui: &mut Ui) {
+    ui.horizontal_centered(|ui| {
+        ui.add_space(10.0);
+        if icon_button(ui, 24.0, Icon::Search, Color32::WHITE, 0.0).clicked() {}
+        ui.add_space(12.0);
+        let close_width = 56.0;
+        let width = (ui.available_width() - close_width).max(80.0);
+        ui.add_sized(
+            [width, 34.0],
+            TextEdit::singleline(&mut app.search_query)
+                .hint_text("Поиск треков...")
+                .frame(Frame::NONE),
+        );
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            ui.add_space(10.0);
+            if icon_button(ui, 24.0, Icon::Close, Color32::WHITE, 0.0).clicked() {
+                update(app, Message::SearchToggled);
+            }
+        });
+    });
 }
 
-fn status_bar<'a>(app: &'a App, interface: Color) -> Element<'a, Message> {
+fn status_bar(app: &mut App, ui: &mut Ui) {
     let count = app.tracks.len();
     let current_index = app
         .snapshot
@@ -51,65 +49,34 @@ fn status_bar<'a>(app: &'a App, interface: Color) -> Element<'a, Message> {
         .map(|n| format!("{n} / {count}"))
         .unwrap_or_else(|| format!("{count}"));
 
-    let left = row![
-        button(icons::search::search(24.0, Color::WHITE))
-            .on_press(Message::SearchToggled)
-            .padding(4)
-            .style(icon_button),
-    ]
-    .align_y(Alignment::Center)
-    .width(Length::FillPortion(1));
+    let rect = ui.max_rect();
+    let third = rect.width() / 3.0;
+    let left = egui::Rect::from_min_size(rect.min, Vec2::new(third, rect.height()));
+    let center = egui::Rect::from_min_size(egui::pos2(rect.left() + third, rect.top()), Vec2::new(third, rect.height()));
+    let right = egui::Rect::from_min_size(egui::pos2(rect.left() + third * 2.0, rect.top()), Vec2::new(rect.width() - third * 2.0, rect.height()));
 
-    let center = container(
-        row![
-            button(icons::menu::menu(28.0, Color::WHITE))
-                .on_press(Message::MenuPressed)
-                .padding(4)
-                .style(icon_button),
-            Space::with_width(10),
-            button(icons::equalizer::equalizer(28.0, Color::WHITE))
-                .on_press(Message::EqualizerPressed)
-                .padding(4)
-                .style(icon_button),
-        ]
-        .align_y(Alignment::Center)
-        .spacing(0),
-    )
-    .width(Length::FillPortion(1))
-    .center_x(Length::Fill)
-    .center_y(Length::Fill);
-
-    let right = container(text(current).size(20).color(Color::WHITE))
-        .width(Length::FillPortion(1))
-        .align_x(iced::alignment::Horizontal::Right)
-        .center_y(Length::Fill);
-
-    let _ = interface;
-    container(
-        row![left, center, right]
-            .height(Length::Fixed(60.0))
-            .align_y(Alignment::Center),
-    )
-    .width(Length::Fill)
-    .height(Length::Fixed(60.0))
-    .padding([0, 10])
-    .into()
-}
-
-fn icon_button(_theme: &iced::Theme, status: button::Status) -> button::Style {
-    let bg = match status {
-        button::Status::Hovered | button::Status::Pressed => {
-            Some(Background::Color(Color::from_rgba(1.0, 1.0, 1.0, 0.08)))
+    ui.scope_builder(egui::UiBuilder::new().max_rect(left).layout(Layout::left_to_right(Align::Center)), |ui| {
+        ui.add_space(10.0);
+        if icon_button(ui, 24.0, Icon::Search, Color32::WHITE, 0.0).clicked() {
+            update(app, Message::SearchToggled);
         }
-        _ => None,
-    };
-    button::Style {
-        background: bg,
-        text_color: Color::WHITE,
-        border: Border {
-            radius: 4.0.into(),
-            ..Border::default()
-        },
-        ..button::Style::default()
-    }
+    });
+    ui.scope_builder(egui::UiBuilder::new().max_rect(center).layout(Layout::left_to_right(Align::Center)), |ui| {
+        ui.add_space((ui.available_width() * 0.5 - 38.0).max(0.0));
+        if icon_button(ui, 28.0, Icon::Menu, Color32::WHITE, 0.0).clicked() {
+            update(app, Message::MenuPressed);
+        }
+        ui.add_space(10.0);
+        if icon_button(ui, 28.0, Icon::Equalizer, Color32::WHITE, 0.0).clicked() {
+            update(app, Message::EqualizerPressed);
+        }
+    });
+    ui.scope_builder(egui::UiBuilder::new().max_rect(right).layout(Layout::right_to_left(Align::Center)), |ui| {
+        ui.add_space(10.0);
+        ui.label(
+            egui::RichText::new(current)
+                .size(20.0)
+                .color(Color32::WHITE),
+        );
+    });
 }

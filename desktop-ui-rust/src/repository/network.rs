@@ -1,9 +1,9 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 
-use iced::futures::channel::mpsc;
 use player_core::{Command, QuicSession, SseCallback, SseCancelToken, TrackData};
 
 #[derive(Clone, Debug)]
@@ -33,8 +33,7 @@ pub enum NetworkNotice {
 }
 
 pub struct NetworkHandle {
-    sender: mpsc::UnboundedSender<NetworkNotice>,
-    notices: Arc<Mutex<mpsc::UnboundedReceiver<NetworkNotice>>>,
+    sender: Sender<NetworkNotice>,
     generation: Arc<AtomicU64>,
     state: Arc<Mutex<NetworkState>>,
 }
@@ -48,24 +47,22 @@ struct NetworkState {
 }
 
 impl NetworkHandle {
-    pub fn start() -> Self {
-        let (sender, receiver) = mpsc::unbounded();
-        Self {
-            sender,
-            notices: Arc::new(Mutex::new(receiver)),
-            generation: Arc::new(AtomicU64::new(0)),
-            state: Arc::new(Mutex::new(NetworkState {
-                address: String::new(),
-                enabled: false,
-                cancel: None,
-                worker: None,
-                sessions: HashMap::new(),
-            })),
-        }
-    }
-
-    pub fn notices(&self) -> crate::app::ChannelStream<NetworkNotice> {
-        crate::app::ChannelStream::new(self.notices.clone())
+    pub fn start() -> (Self, Receiver<NetworkNotice>) {
+        let (sender, notices) = mpsc::channel();
+        (
+            Self {
+                sender,
+                generation: Arc::new(AtomicU64::new(0)),
+                state: Arc::new(Mutex::new(NetworkState {
+                    address: String::new(),
+                    enabled: false,
+                    cancel: None,
+                    worker: None,
+                    sessions: HashMap::new(),
+                })),
+            },
+            notices,
+        )
     }
 
     pub fn generation(&self) -> u64 {
@@ -197,7 +194,7 @@ impl Drop for NetworkHandle {
 fn run_connect(
     generation: u64,
     address: String,
-    sender: mpsc::UnboundedSender<NetworkNotice>,
+    sender: Sender<NetworkNotice>,
     sessions: HashMap<String, Arc<QuicSession>>,
     state_arc: Arc<Mutex<NetworkState>>,
     generation_arc: Arc<AtomicU64>,
@@ -269,7 +266,7 @@ fn run_connect(
     struct Sink {
         generation: u64,
         address: String,
-        sender: mpsc::UnboundedSender<NetworkNotice>,
+        sender: Sender<NetworkNotice>,
         generation_arc: Arc<AtomicU64>,
     }
     impl SseCallback for Sink {
@@ -321,7 +318,7 @@ fn fetch_and_publish(
     generation: u64,
     address: &str,
     session: &Arc<QuicSession>,
-    sender: &mpsc::UnboundedSender<NetworkNotice>,
+    sender: &Sender<NetworkNotice>,
     state_arc: &Arc<Mutex<NetworkState>>,
     generation_arc: &Arc<AtomicU64>,
 ) {
@@ -402,8 +399,8 @@ fn is_stale(generation: u64, current: &Arc<AtomicU64>) -> bool {
     current.load(Ordering::SeqCst) != generation
 }
 
-fn send_notice(sender: &mpsc::UnboundedSender<NetworkNotice>, notice: NetworkNotice) {
-    let _ = sender.unbounded_send(notice);
+fn send_notice(sender: &Sender<NetworkNotice>, notice: NetworkNotice) {
+    let _ = sender.send(notice);
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {

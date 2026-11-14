@@ -1,12 +1,9 @@
 use std::path::Path;
-use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::task::{Context, Poll};
 use std::thread;
 
-use iced::futures::channel::mpsc;
-use iced::futures::Stream;
 use player_core::{
     BandsListener, FolderWatcher, FolderWatcherCallback, Player, PlayerError, PlayerEvent,
     PlayerListener, TrackData,
@@ -21,22 +18,21 @@ pub enum PlayerNotice {
 }
 
 pub struct PlayerHandle {
-    notices: Arc<Mutex<mpsc::UnboundedReceiver<PlayerNotice>>>,
-    sender: mpsc::UnboundedSender<PlayerNotice>,
-    bands: Arc<Mutex<mpsc::UnboundedReceiver<Vec<f64>>>>,
-    _bands_sender: mpsc::UnboundedSender<Vec<f64>>,
+    notices: Receiver<PlayerNotice>,
+    bands: Receiver<Vec<f64>>,
+    sender: Sender<PlayerNotice>,
     watcher: Arc<Mutex<Option<Arc<FolderWatcher>>>>,
     watcher_generation: Arc<AtomicU64>,
 }
 
 impl PlayerHandle {
     pub fn start(folder_path: String) -> Self {
-        let (sender, receiver) = mpsc::unbounded();
-        let (bands_sender, bands_receiver) = mpsc::unbounded();
+        let (sender, notices) = mpsc::channel();
+        let (bands_sender, bands) = mpsc::channel();
         let watcher = Arc::new(Mutex::new(None));
         let watcher_generation = Arc::new(AtomicU64::new(0));
 
-        start_player(sender.clone(), bands_sender.clone());
+        start_player(sender.clone(), bands_sender);
         start_watcher(
             folder_path,
             sender.clone(),
@@ -45,21 +41,24 @@ impl PlayerHandle {
         );
 
         Self {
-            notices: Arc::new(Mutex::new(receiver)),
+            notices,
+            bands,
             sender,
-            bands: Arc::new(Mutex::new(bands_receiver)),
-            _bands_sender: bands_sender,
             watcher,
             watcher_generation,
         }
     }
 
-    pub fn notices(&self) -> ChannelStream<PlayerNotice> {
-        ChannelStream::new(self.notices.clone())
+    pub fn try_recv_notice(&self) -> Option<PlayerNotice> {
+        self.notices.try_recv().ok()
     }
 
-    pub fn bands(&self) -> LatestStream<Vec<f64>> {
-        LatestStream::new(self.bands.clone())
+    pub fn drain_bands(&self) -> Option<Vec<f64>> {
+        let mut latest = None;
+        while let Ok(bands) = self.bands.try_recv() {
+            latest = Some(bands);
+        }
+        latest
     }
 
     pub fn set_folder(&self, folder_path: String) {
@@ -93,62 +92,8 @@ impl Drop for PlayerHandle {
     }
 }
 
-#[derive(Clone)]
-pub struct ChannelStream<T> {
-    receiver: Arc<Mutex<mpsc::UnboundedReceiver<T>>>,
-}
-
-impl<T> ChannelStream<T> {
-    pub fn new(receiver: Arc<Mutex<mpsc::UnboundedReceiver<T>>>) -> Self {
-        Self { receiver }
-    }
-}
-
-impl<T> Stream for ChannelStream<T> {
-    type Item = T;
-
-    fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<T>> {
-        let this = self.get_mut();
-        let mut receiver = lock(&this.receiver);
-
-        Pin::new(&mut *receiver).poll_next(cx)
-    }
-}
-
-#[derive(Clone)]
-pub struct LatestStream<T> {
-    receiver: Arc<Mutex<mpsc::UnboundedReceiver<T>>>,
-}
-
-impl<T> LatestStream<T> {
-    pub fn new(receiver: Arc<Mutex<mpsc::UnboundedReceiver<T>>>) -> Self {
-        Self { receiver }
-    }
-}
-
-impl<T> Stream for LatestStream<T> {
-    type Item = T;
-
-    fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<T>> {
-        let this = self.get_mut();
-        let mut receiver = lock(&this.receiver);
-        match Pin::new(&mut *receiver).poll_next(cx) {
-            Poll::Ready(Some(mut last)) => {
-                loop {
-                    match Pin::new(&mut *receiver).poll_next(cx) {
-                        Poll::Ready(Some(value)) => last = value,
-                        Poll::Ready(None) => return Poll::Ready(Some(last)),
-                        Poll::Pending => return Poll::Ready(Some(last)),
-                    }
-                }
-            }
-            other => other,
-        }
-    }
-}
-
 struct PlayerListenerSink {
-    sender: mpsc::UnboundedSender<PlayerNotice>,
+    sender: Sender<PlayerNotice>,
 }
 
 impl PlayerListener for PlayerListenerSink {
@@ -158,19 +103,17 @@ impl PlayerListener for PlayerListenerSink {
 }
 
 struct BandsListenerSink {
-    sender: mpsc::UnboundedSender<Vec<f64>>,
+    sender: Sender<Vec<f64>>,
 }
 
 impl BandsListener for BandsListenerSink {
     fn on_bands(&self, bands: Vec<f64>) {
-        if self.sender.unbounded_send(bands).is_err() {
-            return;
-        }
+        let _ = self.sender.send(bands);
     }
 }
 
 struct FolderWatcherSink {
-    sender: mpsc::UnboundedSender<PlayerNotice>,
+    sender: Sender<PlayerNotice>,
 }
 
 impl FolderWatcherCallback for FolderWatcherSink {
@@ -179,10 +122,7 @@ impl FolderWatcherCallback for FolderWatcherSink {
     }
 }
 
-fn start_player(
-    sender: mpsc::UnboundedSender<PlayerNotice>,
-    bands_sender: mpsc::UnboundedSender<Vec<f64>>,
-) {
+fn start_player(sender: Sender<PlayerNotice>, bands_sender: Sender<Vec<f64>>) {
     let thread_sender = sender.clone();
 
     let spawned = thread::Builder::new()
@@ -216,7 +156,7 @@ fn start_player(
 
 fn start_watcher(
     folder_path: String,
-    sender: mpsc::UnboundedSender<PlayerNotice>,
+    sender: Sender<PlayerNotice>,
     watcher: Arc<Mutex<Option<Arc<FolderWatcher>>>>,
     generation: Arc<AtomicU64>,
 ) {
@@ -257,17 +197,13 @@ fn start_watcher(
     if let Err(error) = spawned {
         send(
             &sender,
-            PlayerNotice::PlaylistFailed(format!(
-                "поток наблюдения за папкой не запустился: {error}"
-            )),
+            PlayerNotice::PlaylistFailed(format!("поток наблюдателя не запустился: {error}")),
         );
     }
 }
 
-fn send(sender: &mpsc::UnboundedSender<PlayerNotice>, notice: PlayerNotice) {
-    if sender.unbounded_send(notice).is_err() {
-        return;
-    }
+fn send(sender: &Sender<PlayerNotice>, notice: PlayerNotice) {
+    let _ = sender.send(notice);
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {

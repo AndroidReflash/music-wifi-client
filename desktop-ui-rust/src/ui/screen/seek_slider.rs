@@ -1,60 +1,56 @@
-use iced::widget::{container, row, slider, text, Space};
-use iced::{Alignment, Border, Color, Element, Length};
+use eframe::egui::{self, Color32, Sense, Ui, Vec2};
 
-use crate::app::{App, Message};
+use crate::app::{update, App, Message};
 
-pub fn seek_slider<'a>(app: &'a App, interface: Color) -> Element<'a, Message> {
+pub fn seek_slider(app: &mut App, ui: &mut Ui, interface: Color32) {
     let (pos, dur) = app.time_labels();
     let value = app.progress();
+    let width = ui.available_width();
 
-    let bar = slider(0.0..=1.0, value, Message::SeekChanged)
-        .on_release(Message::SeekReleased)
-        .step(0.001_f32)
-        .width(Length::Fill)
-        .style(move |_theme, status| slider_style(interface, status));
-
-    row![
-        container(text(pos).size(12).color(Color { a: 0.7, ..Color::WHITE })).width(Length::Fixed(42.0)),
-        Space::with_width(8),
-        bar,
-        Space::with_width(8),
-        container(text(dur).size(12).color(Color { a: 0.7, ..Color::WHITE }))
-            .width(Length::Fixed(42.0))
-            .align_x(iced::alignment::Horizontal::Right),
-    ]
-    .width(Length::Fill)
-    .align_y(Alignment::Center)
-    .padding([8, 0])
-    .into()
+    ui.vertical(|ui| {
+        ui.set_width(width);
+        let (changed, released) = slider_bar(ui, Vec2::new(width, 24.0), value, interface);
+        if let Some(fraction) = changed {
+            update(app, Message::SeekChanged(fraction));
+        }
+        if released {
+            update(app, Message::SeekReleased);
+        }
+        ui.add_space(2.0);
+        ui.vertical_centered(|ui| {
+            ui.label(
+                egui::RichText::new(format!("{pos}/{dur}"))
+                    .size(12.0)
+                    .color(Color32::from_rgba_unmultiplied(255, 255, 255, 180)),
+            );
+        });
+    });
 }
 
-fn slider_style(interface: Color, status: slider::Status) -> slider::Style {
-    let handle = match status {
-        slider::Status::Dragged | slider::Status::Hovered => slider::Handle {
-            shape: slider::HandleShape::Circle { radius: 6.0 },
-            background: iced::Background::Color(interface),
-            border_width: 0.0,
-            border_color: Color::TRANSPARENT,
-        },
-        _ => slider::Handle {
-            shape: slider::HandleShape::Circle { radius: 5.0 },
-            background: iced::Background::Color(interface),
-            border_width: 0.0,
-            border_color: Color::TRANSPARENT,
-        },
+pub fn slider_bar(ui: &mut Ui, size: Vec2, value: f32, interface: Color32) -> (Option<f32>, bool) {
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
+    let rail = egui::Rect::from_center_size(rect.center(), Vec2::new(rect.width(), 2.0));
+    ui.painter().rect_filled(
+        rail,
+        1.0,
+        Color32::from_rgba_unmultiplied(255, 255, 255, 64),
+    );
+    let v = value.clamp(0.0, 1.0);
+    let filled = egui::Rect::from_min_size(
+        rail.left_top(),
+        Vec2::new(rail.width() * v, rail.height()),
+    );
+    ui.painter().rect_filled(filled, 1.0, interface);
+    let x = rail.left() + rail.width() * v;
+    ui.painter().circle_filled(egui::pos2(x, rail.center().y), 5.0, interface);
+
+    let changed = if response.dragged() || response.clicked() {
+        response
+            .interact_pointer_pos()
+            .map(|pointer| ((pointer.x - rail.left()) / rail.width()).clamp(0.0, 1.0))
+    } else {
+        None
     };
-    slider::Style {
-        rail: slider::Rail {
-            backgrounds: (
-                iced::Background::Color(interface),
-                iced::Background::Color(Color::from_rgba(1.0, 1.0, 1.0, 0.25)),
-            ),
-            width: 2.0,
-            border: Border {
-                radius: 2.0.into(),
-                ..Border::default()
-            },
-        },
-        handle,
-    }
+    let released = response.drag_stopped() || response.clicked();
+    (changed, released)
 }

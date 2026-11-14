@@ -1,73 +1,98 @@
 use std::f32::consts::PI;
 
-use iced::mouse;
-use iced::widget::canvas::{self, Canvas, Geometry, Path, Stroke};
-use iced::{Color, Element, Point, Rectangle, Renderer, Theme};
+use eframe::egui::{self, Color32, ColorImage, Painter, Pos2, Rect, Shape, Stroke, TextureOptions, Ui, Vec2};
 
-use crate::app::Message;
+use crate::app::App;
 
-pub fn view<'a>(color: Color, small: bool, spin_deg: f32) -> Element<'a, Message> {
-    Canvas::new(Cover {
-        color,
-        small,
-        spin_deg,
-    })
-    .width(iced::Length::Fill)
-    .height(iced::Length::Fill)
-    .into()
-}
+use crate::ui::icons::{self, Icon};
+use crate::ui::theme::alpha;
 
-struct Cover {
-    color: Color,
-    small: bool,
-    spin_deg: f32,
-}
+use super::visualizer;
 
-impl canvas::Program<Message> for Cover {
-    type State = ();
+pub fn draw(ui: &mut Ui, app: &mut App, rect: Rect, interface: Color32) {
+    let current = app.current_track_index();
+    let cover_visible = app.settings.show_cover_image
+        && matches!(
+            (app.cover.as_ref(), current, app.cover_for_index),
+            (Some(_), Some(current), Some(for_index)) if for_index == current
+        );
+    let note_visible = !cover_visible && !app.settings.show_cover && !app.settings.show_visualizer;
 
-    fn draw(
-        &self,
-        _state: &Self::State,
-        renderer: &Renderer,
-        _theme: &Theme,
-        bounds: Rectangle,
-        _cursor: mouse::Cursor,
-    ) -> Vec<Geometry> {
-        let mut frame = canvas::Frame::new(renderer, bounds.size());
-        let share = if self.small { 0.45 } else { 1.0 };
-        let side = bounds.width.min(bounds.height) * share;
-        let center = Point::new(bounds.width / 2.0, bounds.height / 2.0);
-        let thin = 1.0;
-        let stroke = Stroke::default().with_color(self.color).with_width(thin);
+    let painter = ui.painter().with_clip_rect(rect);
+    let center = rect.center();
 
-        frame.stroke(&Path::circle(center, side * 0.48), Stroke::default().with_color(self.color).with_width(thin * 1.5));
-        frame.stroke(&Path::circle(center, side * 0.16), Stroke::default().with_color(self.color).with_width(thin * 1.5));
-        frame.stroke(&Path::circle(center, side * 0.03), stroke);
-
-        let turned = self.spin_deg;
-        for share in [0.28_f32, 0.34, 0.40] {
-            let radius = side * share;
-            draw_arc(&mut frame, center, radius, turned + 225.0 - 22.5, 45.0, stroke);
-            draw_arc(&mut frame, center, radius, turned + 45.0 - 22.5, 45.0, stroke);
-        }
-
-        vec![frame.into_geometry()]
+    if note_visible {
+        icons::paint(
+            &painter,
+            Rect::from_center_size(center, Vec2::splat(rect.width().min(rect.height()) * 0.55)),
+            Icon::Note,
+            interface,
+            0.0,
+        );
     }
-}
 
-fn draw_arc(frame: &mut canvas::Frame, center: Point, radius: f32, start_deg: f32, sweep_deg: f32, stroke: Stroke) {
-    let steps = 24;
-    let path = Path::new(|b| {
-        for i in 0..=steps {
-            let a = (start_deg + sweep_deg * i as f32 / steps as f32) * PI / 180.0;
-            let p = Point::new(center.x + radius * a.cos(), center.y + radius * a.sin());
-            if i == 0 {
-                b.move_to(p);
-            } else {
-                b.line_to(p);
+    if cover_visible {
+        if let (Some(current), Some(for_index)) = (current, app.cover_for_index) {
+            if for_index == current && app.cover_texture_for != Some(current) {
+                if let Some(image) = app.cover.as_ref() {
+                    let color_image = ColorImage::from_rgba_unmultiplied(
+                        [image.width, image.height],
+                        &image.pixels,
+                    );
+                    let texture = ui.ctx().load_texture(
+                        format!("cover-{current}"),
+                        color_image,
+                        TextureOptions::LINEAR,
+                    );
+                    app.cover_texture = Some(texture);
+                    app.cover_texture_for = Some(current);
+                }
             }
         }
-    });
-    frame.stroke(&path, stroke);
+        if let Some(texture) = app.cover_texture.as_ref() {
+            let side = rect.width().min(rect.height());
+            let image_rect = Rect::from_center_size(center, Vec2::splat(side)).shrink(1.0);
+            painter.image(
+                texture.id(),
+                image_rect,
+                Rect::from_min_max(Pos2::ZERO, egui::pos2(1.0, 1.0)),
+                Color32::WHITE,
+            );
+        }
+    }
+
+    if app.settings.show_cover {
+        draw_vinyl(&painter, rect, center, interface, app.settings.cover_small, app.spin_deg);
+    }
+
+    visualizer::draw(ui, app, rect, center, interface);
+}
+
+fn draw_vinyl(painter: &Painter, rect: Rect, center: Pos2, color: Color32, small: bool, spin_deg: f32) {
+    let share = if small { 0.45 } else { 1.0 };
+    let side = rect.width().min(rect.height()) * share;
+    let thin = 1.0;
+    let stroke = Stroke::new(thin, color);
+
+    painter.circle_stroke(center, side * 0.48, Stroke::new(thin * 1.5, color));
+    painter.circle_stroke(center, side * 0.16, Stroke::new(thin * 1.5, color));
+    painter.circle_stroke(center, side * 0.03, stroke);
+
+    for share in [0.28_f32, 0.34, 0.40] {
+        let radius = side * share;
+        draw_arc(painter, center, radius, spin_deg + 225.0 - 22.5, 45.0, stroke);
+        draw_arc(painter, center, radius, spin_deg + 45.0 - 22.5, 45.0, stroke);
+    }
+    let _ = alpha(color, 255);
+}
+
+fn draw_arc(painter: &Painter, center: Pos2, radius: f32, start_deg: f32, sweep_deg: f32, stroke: Stroke) {
+    let steps = 24;
+    let points = (0..=steps)
+        .map(|i| {
+            let a = (start_deg + sweep_deg * i as f32 / steps as f32) * PI / 180.0;
+            center + Vec2::new(a.cos(), a.sin()) * radius
+        })
+        .collect();
+    painter.add(Shape::line(points, stroke));
 }

@@ -1,65 +1,46 @@
-use iced::widget::{button, container, row};
-use iced::{Alignment, Background, Border, Color, Element, Length};
+use eframe::egui::{pos2, Color32, Rect, Sense, Ui, Vec2};
 
-use crate::app::{App, Message};
-use crate::ui::icons;
+use crate::app::{update, App, Message};
 
-pub fn controls<'a>(app: &'a App, interface: Color) -> Element<'a, Message> {
+use crate::ui::icons::{self, Icon};
+
+pub fn controls(app: &mut App, ui: &mut Ui, interface: Color32) {
     let shuffle = app.settings.shuffle;
     let repeat = app.settings.repeat;
-    let playing = app
-        .snapshot
-        .as_ref()
-        .map(|s| s.state == player_core::PlayerState::Playing)
-        .unwrap_or(false);
+    let playing = app.is_playing();
+    let shuffle_color = if shuffle { interface } else { Color32::WHITE };
+    let repeat_color = if repeat { interface } else { Color32::WHITE };
 
-    let shuffle_color = if shuffle { interface } else { Color::WHITE };
-    let repeat_color = if repeat { interface } else { Color::WHITE };
-    let play_icon = if playing {
-        icons::pause::pause(40.0, Color::WHITE)
-    } else {
-        icons::play::play(40.0, Color::WHITE)
-    };
+    let width = ui.available_width();
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 60.0), Sense::hover());
+    let cell_w = rect.width() / 5.0;
 
-    row![
-        cell(icon_btn(icons::shuffle::shuffle(20.0, shuffle_color), Message::ShufflePressed)),
-        cell(icon_btn(icons::skip_back::skip_back(25.0, Color::WHITE), Message::PreviousPressed)),
-        cell(icon_btn(play_icon, Message::PlayPausePressed)),
-        cell(icon_btn(icons::skip_forward::skip_forward(25.0, Color::WHITE), Message::NextPressed)),
-        cell(icon_btn(icons::repeat::repeat(20.0, repeat_color), Message::RepeatPressed)),
-    ]
-    .width(Length::Fill)
-    .height(Length::Fixed(60.0))
-    .align_y(Alignment::Center)
-    .padding([0, 20])
-    .into()
-}
+    let items = [
+        (Icon::Shuffle, Message::ShufflePressed, shuffle_color, 24.0_f32),
+        (Icon::Previous, Message::PreviousPressed, Color32::WHITE, 25.0),
+        (
+            if playing { Icon::Pause } else { Icon::Play },
+            Message::PlayPausePressed,
+            Color32::WHITE,
+            40.0,
+        ),
+        (Icon::Next, Message::NextPressed, Color32::WHITE, 25.0),
+        (Icon::Repeat, Message::RepeatPressed, repeat_color, 24.0),
+    ];
 
-fn icon_btn<'a>(content: Element<'a, Message>, message: Message) -> Element<'a, Message> {
-    button(content)
-        .on_press(message)
-        .padding(8)
-        .style(|_theme, status| button::Style {
-            background: match status {
-                button::Status::Hovered | button::Status::Pressed => {
-                    Some(Background::Color(Color::from_rgba(1.0, 1.0, 1.0, 0.06)))
-                }
-                _ => None,
-            },
-            border: Border {
-                radius: 6.0.into(),
-                ..Border::default()
-            },
-            ..button::Style::default()
-        })
-        .into()
-}
-
-fn cell<'a>(content: Element<'a, Message>) -> Element<'a, Message> {
-    container(content)
-        .width(Length::FillPortion(1))
-        .height(Length::Fill)
-        .center_x(Length::FillPortion(1))
-        .center_y(Length::Fill)
-        .into()
+    for (i, (icon, message, color, size)) in items.into_iter().enumerate() {
+        let cell = Rect::from_min_size(
+            pos2(rect.left() + i as f32 * cell_w, rect.top()),
+            Vec2::new(cell_w, rect.height()),
+        );
+        let icon_rect = Rect::from_center_size(cell.center(), Vec2::splat(size));
+        let response = ui.interact(icon_rect, ui.make_persistent_id(("control", i)), Sense::click());
+        if response.hovered() {
+            ui.painter().circle_filled(icon_rect.center(), size * 0.7, Color32::from_rgba_unmultiplied(255, 255, 255, 12));
+        }
+        icons::paint(ui.painter(), icon_rect, icon, color, 0.0);
+        if response.clicked() {
+            update(app, message);
+        }
+    }
 }
