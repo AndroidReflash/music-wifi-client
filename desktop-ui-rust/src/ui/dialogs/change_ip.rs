@@ -2,7 +2,7 @@ use eframe::egui::{self, Align, Color32, FontId, Layout, Pos2, ScrollArea, Sense
 
 use crate::app::dialog::ChangeIpState;
 use crate::app::{update, App, Message};
-use crate::platform::hotkeys::x11::GlobalHotkeysState;
+use crate::platform::hotkeys::GlobalHotkeysState;
 use crate::settings::HotkeyAction;
 
 use crate::ui::icons::{self, Icon};

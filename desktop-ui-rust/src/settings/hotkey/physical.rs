@@ -467,6 +467,15 @@ fn code_from_token(token: &str) -> Option<Code> {
         "F22" => Code::F22,
         "F23" => Code::F23,
         "F24" => Code::F24,
+        "BrowserStop" => Code::BrowserStop,
+        "LaunchApp1" => Code::LaunchApp1,
+        "LaunchApp2" => Code::LaunchApp2,
+        "LaunchMail" => Code::LaunchMail,
+        "Fn" => Code::Fn,
+        "Help" => Code::Help,
+        "Eject" => Code::Eject,
+        "Power" => Code::Power,
+        "Sleep" => Code::Sleep,
         _ => return None,
     })
 }

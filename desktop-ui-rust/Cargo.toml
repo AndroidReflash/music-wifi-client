@@ -8,12 +8,12 @@ name = "musicwifi-rust"
 path = "src/main.rs"
 
 [dependencies]
-eframe = { version = "0.37.0", default-features = false, features = ["glow", "default_fonts", "wayland", "x11"] }
+eframe = { version = "0.37.0", default-features = false, features = ["glow", "wgpu_no_default_features", "default_fonts", "wayland", "x11"] }
+wgpu = { version = "30.0.2", default-features = false, features = ["std", "wgsl", "vulkan"] }
 iced_core = "0.13.2"
 player_core = { path = "../composeApp/src/main/rust" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-x11rb = { version = "0.13", features = ["allow-unsafe-code", "xkb"] }
 log = "0.4"
 env_logger = "0.11"
 
@@ -21,3 +21,16 @@ env_logger = "0.11"
 version = "0.24"
 default-features = false
 features = ["jpeg", "png"]
+
+[target.'cfg(unix)'.dependencies]
+x11rb = { version = "0.13", features = ["allow-unsafe-code", "xkb", "record"] }
+
+[build-dependencies]
+winresource = "0.1.34"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }

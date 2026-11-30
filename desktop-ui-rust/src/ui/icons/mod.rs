@@ -254,25 +254,56 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, aux: f32
         }
         Icon::Note => {
             // double note in a circle (default cover placeholder)
-            painter.circle_stroke(c, s * 0.42, stroke);
-            let note_stroke = Stroke::new((s * 0.055).max(1.0), color);
-            let r = s * 0.07;
-            let left = c + Vec2::new(-s * 0.14, s * 0.10);
-            let right = c + Vec2::new(s * 0.08, s * 0.02);
-            painter.circle_filled(left, r, color);
-            painter.circle_filled(right, r, color);
-            painter.line_segment([left + Vec2::new(r, 0.0), left + Vec2::new(r, -s * 0.30)], note_stroke);
-            painter.line_segment([right + Vec2::new(r, 0.0), right + Vec2::new(r, -s * 0.30)], note_stroke);
-            painter.line_segment(
-                [left + Vec2::new(r, -s * 0.30), right + Vec2::new(r, -s * 0.30)],
-                note_stroke,
-            );
-            painter.line_segment(
-                [left + Vec2::new(r, -s * 0.23), right + Vec2::new(r, -s * 0.23)],
-                note_stroke,
-            );
+            painter.circle_stroke(c, s * 0.48, Stroke::new((s * 0.012).max(1.0), color));
+            let n = s * 0.48 * 0.95;
+            let hw = n * 0.20;
+            let hh = n * 0.125;
+            let oval_shift = hw / 9.0;
+            let base_lx = c.x - n * 0.28;
+            let base_rx = c.x + n * 0.28;
+            let note_w = (base_rx - base_lx) + 2.0 * hw;
+            let note_shift = note_w / 8.0;
+            let lx = base_lx - note_shift;
+            let rx = base_rx - note_shift;
+            let hy = c.y + n * 0.28;
+            let ly = c.y - n * 0.42;
+            let ry = c.y - n * 0.52;
+            let stem_x_l = lx + hw;
+            let stem_x_r = rx + hw;
+            let beam_h = n * 0.12;
+            let beam_angle = (ry - ly).atan2(stem_x_r - stem_x_l);
+            let ox_l = lx + oval_shift;
+            let ox_r = rx + oval_shift;
+            painter.add(Shape::convex_polygon(rotated_oval(ox_l, hy, hw, hh, beam_angle), color, Stroke::NONE));
+            painter.add(Shape::convex_polygon(rotated_oval(ox_r, hy, hw, hh, beam_angle), color, Stroke::NONE));
+            let note_stroke = Stroke::new((s * 0.014).max(1.0), color);
+            painter.line_segment([Pos2::new(stem_x_l, hy), Pos2::new(stem_x_l, ly)], note_stroke);
+            painter.line_segment([Pos2::new(stem_x_r, hy), Pos2::new(stem_x_r, ry)], note_stroke);
+            painter.add(Shape::convex_polygon(
+                vec![
+                    Pos2::new(stem_x_l, ly),
+                    Pos2::new(stem_x_r, ry),
+                    Pos2::new(stem_x_r, ry + beam_h),
+                    Pos2::new(stem_x_l, ly + beam_h),
+                ],
+                color,
+                Stroke::NONE,
+            ));
         }
     }
+}
+
+fn rotated_oval(cx: f32, cy: f32, rx: f32, ry: f32, angle: f32) -> Vec<Pos2> {
+    let steps = 28;
+    let (sin_a, cos_a) = angle.sin_cos();
+    (0..=steps)
+        .map(|i| {
+            let a = i as f32 * 2.0 * PI / steps as f32;
+            let dx = rx * a.cos();
+            let dy = ry * a.sin();
+            Pos2::new(cx + dx * cos_a - dy * sin_a, cy + dx * sin_a + dy * cos_a)
+        })
+        .collect()
 }
 
 fn triangle(painter: &Painter, center: Pos2, size: f32, rotation: f32, color: Color32) {

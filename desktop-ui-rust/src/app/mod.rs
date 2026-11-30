@@ -1,5 +1,10 @@
 mod app;
+pub mod audio;
 pub mod dialog;
+pub mod folder;
+mod keyboard;
+pub mod persist;
+pub mod playlist;
 mod message;
 pub(crate) mod player;
 mod startup;

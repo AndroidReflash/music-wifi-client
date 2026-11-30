@@ -26,6 +26,7 @@ pub struct Settings {
     pub shuffle: bool,
     pub repeat: bool,
     pub autoplay: bool,
+    #[serde(default, deserialize_with = "deserialize_hotkeys")]
     pub hotkeys: BTreeMap<HotkeyAction, HotkeyBinding>,
 }
 
@@ -53,6 +54,21 @@ impl Default for Settings {
             hotkeys: BTreeMap::new(),
         }
     }
+}
+
+/// Записи с нечитаемым сочетанием пропускаются по одной, не роняя весь файл настроек.
+fn deserialize_hotkeys<'de, D>(deserializer: D) -> Result<BTreeMap<HotkeyAction, HotkeyBinding>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let raw = BTreeMap::<HotkeyAction, String>::deserialize(deserializer)?;
+
+    Ok(raw
+        .into_iter()
+        .filter_map(|(action, value)| {
+            value.parse::<HotkeyBinding>().ok().map(|binding| (action, binding))
+        })
+        .collect())
 }
 
 #[cfg(test)]
@@ -95,18 +111,17 @@ mod tests {
         settings.volume = 0.5;
         settings.hotkeys.insert(
             HotkeyAction::PlayPause,
-            HotkeyBinding {
-                ctrl: true,
-                alt: false,
-                shift: false,
-                key: PhysicalKeyId::Code(Code::KeyA),
-            },
+            HotkeyBinding::new([
+                PhysicalKeyId::Code(Code::ControlLeft),
+                PhysicalKeyId::Code(Code::KeyA),
+            ])
+            .unwrap(),
         );
 
         let json = serde_json::to_string(&settings).unwrap();
         let decoded = serde_json::from_str::<Settings>(&json).unwrap();
 
         assert_eq!(decoded, settings);
-        assert!(json.contains("\"play_pause\":\"ctrl+code:KeyA\""));
+        assert!(json.contains("\"play_pause\":\"code:ControlLeft+code:KeyA\""));
     }
 }

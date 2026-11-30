@@ -50,6 +50,23 @@ impl FolderPickerState {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HotkeysCaptureState {
     pub action: HotkeyAction,
+    /// Сейчас зажатые клавиши в этой сессии захвата.
+    pub pressed: std::collections::BTreeSet<crate::settings::PhysicalKeyId>,
+    /// Наибольший зажатый набор в этой сессии захвата.
+    pub max_pressed: std::collections::BTreeSet<crate::settings::PhysicalKeyId>,
+    /// Уже назначили (не назначать повторно при последующих отпусканиях).
+    pub committed: bool,
+}
+
+impl HotkeysCaptureState {
+    pub fn new(action: HotkeyAction) -> Self {
+        Self {
+            action,
+            pressed: std::collections::BTreeSet::new(),
+            max_pressed: std::collections::BTreeSet::new(),
+            committed: false,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]

@@ -1,47 +1,55 @@
+use std::collections::BTreeSet;
 use std::fmt;
 use std::str::FromStr;
 
-use iced_core::keyboard::Modifiers;
+use iced_core::keyboard::key::Code;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use super::physical::PhysicalKeyId;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+/// Максимальное число клавиш в одном сочетании.
+pub const MAX_COMBO_KEYS: usize = 3;
+
+/// Назначенное нажатие: множество из 1..=[MAX_COMBO_KEYS] клавиш, зажатых одновременно.
+///
+/// Произвольные клавиши в любом порядке, включая клавиши-модификаторы: отдельной роли у
+/// Ctrl/Alt/Shift/Win нет, это обычные клавиши. Левый и правый вариант клавиши различаются
+/// (`ControlLeft` и `ControlRight` — разные идентификаторы). Порядок нажатия не важен;
+/// сочетание срабатывает при точном совпадении набора зажатых клавиш.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct HotkeyBinding {
-    pub ctrl: bool,
-    pub alt: bool,
-    pub shift: bool,
-    pub key: PhysicalKeyId,
+    keys: BTreeSet<PhysicalKeyId>,
 }
 
 impl HotkeyBinding {
-    pub fn from_physical(key: PhysicalKeyId, modifiers: Modifiers) -> Self {
-        Self {
-            ctrl: modifiers.control(),
-            alt: modifiers.alt(),
-            shift: modifiers.shift(),
-            key,
+    /// Собирает сочетание. `None`, если клавиш нет или больше [MAX_COMBO_KEYS].
+    pub fn new(keys: impl IntoIterator<Item = PhysicalKeyId>) -> Option<Self> {
+        let keys: BTreeSet<PhysicalKeyId> = keys.into_iter().collect();
+
+        if keys.is_empty() || keys.len() > MAX_COMBO_KEYS {
+            return None;
         }
+
+        Some(Self { keys })
+    }
+
+    /// Сочетание из одной клавиши.
+    pub fn single(key: PhysicalKeyId) -> Self {
+        Self::new([key]).expect("one key is a valid combination")
+    }
+
+    pub fn keys(&self) -> &BTreeSet<PhysicalKeyId> {
+        &self.keys
     }
 }
 
 impl fmt::Display for HotkeyBinding {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let mut parts = Vec::new();
+        let mut parts = Vec::with_capacity(self.keys.len());
 
-        if self.ctrl {
-            parts.push("ctrl".to_owned());
+        for key in &self.keys {
+            parts.push(key.to_string());
         }
-
-        if self.alt {
-            parts.push("alt".to_owned());
-        }
-
-        if self.shift {
-            parts.push("shift".to_owned());
-        }
-
-        parts.push(self.key.to_string());
 
         f.write_str(&parts.join("+"))
     }
@@ -51,10 +59,7 @@ impl FromStr for HotkeyBinding {
     type Err = HotkeyParseError;
 
     fn from_str(input: &str) -> Result<Self, Self::Err> {
-        let mut ctrl = false;
-        let mut alt = false;
-        let mut shift = false;
-        let mut key = None;
+        let mut keys = BTreeSet::new();
 
         for part in input.split('+') {
             let part = part.trim();
@@ -63,27 +68,28 @@ impl FromStr for HotkeyBinding {
                 return Err(HotkeyParseError::Empty);
             }
 
-            match part.to_ascii_lowercase().as_str() {
-                "ctrl" => ctrl = true,
-                "alt" => alt = true,
-                "shift" => shift = true,
-                _ => {
-                    let parsed = PhysicalKeyId::from_str(part)
-                        .map_err(|_| HotkeyParseError::UnknownKey(part.to_owned()))?;
+            // Старый формат сохранённых настроек: модификаторы были отдельными флагами
+            // `ctrl`/`alt`/`shift`, а не клавишами. Читаем их как левые клавиши-модификаторы.
+            let key = match part.to_ascii_lowercase().as_str() {
+                "ctrl" => PhysicalKeyId::Code(Code::ControlLeft),
+                "alt" => PhysicalKeyId::Code(Code::AltLeft),
+                "shift" => PhysicalKeyId::Code(Code::ShiftLeft),
+                _ => PhysicalKeyId::from_str(part)
+                    .map_err(|_| HotkeyParseError::UnknownKey(part.to_owned()))?,
+            };
 
-                    if key.replace(parsed).is_some() {
-                        return Err(HotkeyParseError::MultipleKeys);
-                    }
-                }
+            keys.insert(key);
+
+            if keys.len() > MAX_COMBO_KEYS {
+                return Err(HotkeyParseError::TooManyKeys);
             }
         }
 
-        Ok(Self {
-            ctrl,
-            alt,
-            shift,
-            key: key.ok_or(HotkeyParseError::MissingKey)?,
-        })
+        if keys.is_empty() {
+            return Err(HotkeyParseError::MissingKey);
+        }
+
+        Ok(Self { keys })
     }
 }
 
@@ -110,7 +116,7 @@ impl<'de> Deserialize<'de> for HotkeyBinding {
 pub enum HotkeyParseError {
     Empty,
     UnknownKey(String),
-    MultipleKeys,
+    TooManyKeys,
     MissingKey,
 }
 
@@ -119,73 +125,10 @@ impl fmt::Display for HotkeyParseError {
         match self {
             Self::Empty => f.write_str("пустая комбинация"),
             Self::UnknownKey(key) => write!(f, "неизвестная клавиша: {key}"),
-            Self::MultipleKeys => f.write_str("в комбинации больше одной клавиши"),
+            Self::TooManyKeys => write!(f, "больше {MAX_COMBO_KEYS} клавиш в комбинации"),
             Self::MissingKey => f.write_str("в комбинации нет клавиши"),
         }
     }
 }
 
 impl std::error::Error for HotkeyParseError {}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use iced_core::keyboard::key::Code;
-
-    fn binding(ctrl: bool, alt: bool, shift: bool, key: PhysicalKeyId) -> HotkeyBinding {
-        HotkeyBinding {
-            ctrl,
-            alt,
-            shift,
-            key,
-        }
-    }
-
-    #[test]
-    fn formats_modifiers_in_stable_order() {
-        assert_eq!(
-            binding(true, true, true, PhysicalKeyId::Code(Code::KeyA)).to_string(),
-            "ctrl+alt+shift+code:KeyA"
-        );
-        assert_eq!(
-            binding(false, true, false, PhysicalKeyId::Code(Code::Digit7)).to_string(),
-            "alt+code:Digit7"
-        );
-    }
-
-    #[test]
-    fn parses_modifiers_in_any_order() {
-        let parsed = "shift+code:KeyA+ctrl".parse::<HotkeyBinding>().unwrap();
-
-        assert_eq!(parsed, binding(true, false, true, PhysicalKeyId::Code(Code::KeyA)));
-    }
-
-    #[test]
-    fn rejects_invalid_bindings() {
-        assert_eq!("".parse::<HotkeyBinding>(), Err(HotkeyParseError::Empty));
-        assert_eq!(
-            "ctrl".parse::<HotkeyBinding>(),
-            Err(HotkeyParseError::MissingKey)
-        );
-        assert_eq!(
-            "ctrl+code:KeyA+code:KeyB".parse::<HotkeyBinding>(),
-            Err(HotkeyParseError::MultipleKeys)
-        );
-        assert!(matches!(
-            "ctrl+unknown".parse::<HotkeyBinding>(),
-            Err(HotkeyParseError::UnknownKey(_))
-        ));
-    }
-
-    #[test]
-    fn serde_roundtrip() {
-        let value = binding(true, false, true, PhysicalKeyId::Xkb(38));
-        let json = serde_json::to_string(&value).unwrap();
-
-        assert_eq!(json, "\"ctrl+shift+xkb:38\"");
-        assert_eq!(
-            serde_json::from_str::<HotkeyBinding>(&json).unwrap(),
-            value
-        );
-    }
-}

@@ -49,15 +49,11 @@ pub fn draw(ui: &mut Ui, app: &mut App, rect: Rect, interface: Color32) {
                 }
             }
         }
-        if let Some(texture) = app.cover_texture.as_ref() {
+        if let (Some(texture), Some(image)) = (app.cover_texture.as_ref(), app.cover.as_ref()) {
             let side = rect.width().min(rect.height());
             let image_rect = Rect::from_center_size(center, Vec2::splat(side)).shrink(1.0);
-            painter.image(
-                texture.id(),
-                image_rect,
-                Rect::from_min_max(Pos2::ZERO, egui::pos2(1.0, 1.0)),
-                Color32::WHITE,
-            );
+            let uv = square_crop_uv(image.width as f32, image.height as f32);
+            painter.image(texture.id(), image_rect, uv, Color32::WHITE);
         }
     }
 
@@ -84,6 +80,21 @@ fn draw_vinyl(painter: &Painter, rect: Rect, center: Pos2, color: Color32, small
         draw_arc(painter, center, radius, spin_deg + 45.0 - 22.5, 45.0, stroke);
     }
     let _ = alpha(color, 255);
+}
+
+fn square_crop_uv(width: f32, height: f32) -> Rect {
+    if width <= 0.0 || height <= 0.0 {
+        return Rect::from_min_max(Pos2::ZERO, egui::pos2(1.0, 1.0));
+    }
+    if width > height {
+        let inset = (width - height) / (2.0 * width);
+        Rect::from_min_max(egui::pos2(inset, 0.0), egui::pos2(1.0 - inset, 1.0))
+    } else if height > width {
+        let inset = (height - width) / (2.0 * height);
+        Rect::from_min_max(egui::pos2(0.0, inset), egui::pos2(1.0, 1.0 - inset))
+    } else {
+        Rect::from_min_max(Pos2::ZERO, egui::pos2(1.0, 1.0))
+    }
 }
 
 fn draw_arc(painter: &Painter, center: Pos2, radius: f32, start_deg: f32, sweep_deg: f32, stroke: Stroke) {

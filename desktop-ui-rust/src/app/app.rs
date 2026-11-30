@@ -1,4 +1,3 @@
-use std::collections::HashSet;
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::Arc;
 use std::time::Instant;
@@ -6,8 +5,8 @@ use std::time::Instant;
 use eframe::egui;
 use player_core::{Player, PlayerSnapshot, TrackData};
 
-use crate::settings::{self, PhysicalKeyId, Settings};
-use crate::platform::hotkeys::x11::{GlobalHotkeyNotice, GlobalHotkeysHandle, GlobalHotkeysState};
+use crate::settings::{self, ComboTracker, Settings};
+use crate::platform::hotkeys::{GlobalHotkeyNotice, GlobalHotkeysHandle, GlobalHotkeysState};
 use crate::repository::{NetworkHandle, NetworkNotice, NetworkStatus};
 
 use super::dialog::Dialog;
@@ -55,7 +54,7 @@ pub struct App {
     pub volume_drag: Option<f32>,
     pub eq_bands_hz: Vec<f32>,
     pub eq_max_db: f32,
-    pub pressed_keys: HashSet<PhysicalKeyId>,
+    pub combo: ComboTracker,
     pub global_hotkeys: GlobalHotkeysHandle,
     pub global_hotkeys_notices: Receiver<GlobalHotkeyNotice>,
     pub global_hotkeys_state: GlobalHotkeysState,
@@ -81,7 +80,7 @@ impl App {
             31.0, 62.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0,
         ];
 
-        let (global_hotkeys, global_notices_rx) = crate::platform::hotkeys::x11::spawn();
+        let (global_hotkeys, global_notices_rx) = crate::platform::hotkeys::spawn();
         let global_hotkeys_notices = global_notices_rx;
         let global_hotkeys_state = if settings.hotkeys_global && crate::platform::hotkeys::wayland_session() {
             GlobalHotkeysState::Unavailable(crate::platform::hotkeys::wayland::unavailable_reason())
@@ -127,7 +126,7 @@ impl App {
             volume_drag: None,
             eq_bands_hz,
             eq_max_db: 12.0,
-            pressed_keys: HashSet::new(),
+            combo: ComboTracker::new(),
             global_hotkeys,
             global_hotkeys_notices,
             global_hotkeys_state,

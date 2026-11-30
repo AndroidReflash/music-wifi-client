@@ -1,10 +1,18 @@
 pub mod wayland;
+#[cfg(unix)]
 pub mod x11;
+#[cfg(windows)]
+pub mod windows;
 
-pub fn wayland_session() -> bool {
-    std::env::var_os("WAYLAND_DISPLAY").is_some()
-        || matches!(
-            std::env::var("XDG_SESSION_TYPE"),
-            Ok(value) if value.eq_ignore_ascii_case("wayland")
-        )
-}
+mod notice;
+mod state;
+mod wayland_session;
+
+pub use notice::GlobalHotkeyNotice;
+pub use state::GlobalHotkeysState;
+pub use wayland_session::wayland_session;
+
+#[cfg(unix)]
+pub use x11::{GlobalHotkeysHandle, spawn};
+#[cfg(windows)]
+pub use windows::{GlobalHotkeysHandle, spawn};

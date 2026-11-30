@@ -1,11 +1,9 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use eframe::egui;
-
 use player_core::{Player, PlayerError, PlayerEvent, TrackData};
 
-use crate::platform::hotkeys::x11::GlobalHotkeyNotice;
+use crate::platform::hotkeys::GlobalHotkeyNotice;
 use crate::repository::NetworkNotice;
 use crate::settings::{HotkeyAction, HotkeyBinding};
 
@@ -21,11 +19,10 @@ pub enum Message {
     PlaylistFailed(String),
     Tick,
     KeyPressed {
-        key: egui::Key,
-        modifiers: egui::Modifiers,
+        key: crate::settings::PhysicalKeyId,
         repeat: bool,
     },
-    KeyReleased(egui::Key),
+    KeyReleased(crate::settings::PhysicalKeyId),
     WindowUnfocused,
     SearchToggled,
     SearchQueryChanged(String),

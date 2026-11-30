@@ -1,18 +1,5 @@
-use eframe::egui::{self, Key as K};
+use eframe::egui::Key as K;
 use iced_core::keyboard::key::Code;
-
-use super::binding::HotkeyBinding;
-use super::physical::PhysicalKeyId;
-
-pub fn binding_from_egui(key: K, modifiers: egui::Modifiers) -> Option<HotkeyBinding> {
-    let key = code_from_egui(key)?;
-    Some(HotkeyBinding {
-        ctrl: modifiers.ctrl,
-        alt: modifiers.alt,
-        shift: modifiers.shift,
-        key: PhysicalKeyId::Code(key),
-    })
-}
 
 pub fn code_from_egui(key: K) -> Option<Code> {
     Some(match key {
@@ -124,6 +111,33 @@ pub fn code_from_egui(key: K) -> Option<Code> {
         K::MediaPlayPause => Code::MediaPlayPause,
         K::MediaTrackNext => Code::MediaTrackNext,
         K::MediaTrackPrevious => Code::MediaTrackPrevious,
+        K::PrintScreen => Code::PrintScreen,
+        K::ScrollLock => Code::ScrollLock,
+        K::Pause => Code::Pause,
+        K::CapsLock => Code::CapsLock,
+        K::NumLock => Code::NumLock,
+        K::IntlBackslash => Code::IntlBackslash,
+        K::Menu => Code::ContextMenu,
+        K::Fn => Code::Fn,
+        K::Help => Code::Help,
+        K::Eject => Code::Eject,
+        K::Power => Code::Power,
+        K::Sleep => Code::Sleep,
+        K::MediaStop => Code::MediaStop,
+        K::AudioVolumeMute => Code::AudioVolumeMute,
+        K::AudioVolumeDown => Code::AudioVolumeDown,
+        K::AudioVolumeUp => Code::AudioVolumeUp,
+        K::LaunchMail => Code::LaunchMail,
+        K::LaunchApp1 => Code::LaunchApp1,
+        K::LaunchApp2 => Code::LaunchApp2,
+        K::ShiftLeft => Code::ShiftLeft,
+        K::ShiftRight => Code::ShiftRight,
+        K::ControlLeft => Code::ControlLeft,
+        K::ControlRight => Code::ControlRight,
+        K::AltLeft => Code::AltLeft,
+        K::AltRight => Code::AltRight,
+        K::SuperLeft => Code::SuperLeft,
+        K::SuperRight => Code::SuperRight,
         K::Copy | K::Cut | K::Paste => return None,
         _ => return None,
     })
