@@ -85,6 +85,10 @@ impl ComboTracker {
         fired
     }
 
+    pub fn is_repeating(&self) -> bool {
+        self.repeating.is_some()
+    }
+
     /// Сброс (потеря фокуса, закрытие диалога, окончание глобального захвата).
     pub fn clear(&mut self) {
         self.pressed.clear();

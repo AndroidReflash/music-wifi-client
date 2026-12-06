@@ -1,10 +1,14 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 
 use player_core::{Command, QuicSession, SseCallback, SseCancelToken, TrackData};
+
+use eframe::egui;
+
+use crate::app::RepaintTx;
 
 #[derive(Clone, Debug)]
 pub enum NetworkStatus {
@@ -33,7 +37,7 @@ pub enum NetworkNotice {
 }
 
 pub struct NetworkHandle {
-    sender: Sender<NetworkNotice>,
+    sender: RepaintTx<NetworkNotice>,
     generation: Arc<AtomicU64>,
     state: Arc<Mutex<NetworkState>>,
 }
@@ -47,11 +51,11 @@ struct NetworkState {
 }
 
 impl NetworkHandle {
-    pub fn start() -> (Self, Receiver<NetworkNotice>) {
-        let (sender, notices) = mpsc::channel();
+    pub fn start(ctx: egui::Context) -> (Self, Receiver<NetworkNotice>) {
+        let (sender_tx, notices) = mpsc::channel();
         (
             Self {
-                sender,
+                sender: RepaintTx::new(sender_tx, ctx),
                 generation: Arc::new(AtomicU64::new(0)),
                 state: Arc::new(Mutex::new(NetworkState {
                     address: String::new(),
@@ -194,7 +198,7 @@ impl Drop for NetworkHandle {
 fn run_connect(
     generation: u64,
     address: String,
-    sender: Sender<NetworkNotice>,
+    sender: RepaintTx<NetworkNotice>,
     sessions: HashMap<String, Arc<QuicSession>>,
     state_arc: Arc<Mutex<NetworkState>>,
     generation_arc: Arc<AtomicU64>,
@@ -266,7 +270,7 @@ fn run_connect(
     struct Sink {
         generation: u64,
         address: String,
-        sender: Sender<NetworkNotice>,
+        sender: RepaintTx<NetworkNotice>,
         generation_arc: Arc<AtomicU64>,
     }
     impl SseCallback for Sink {
@@ -318,7 +322,7 @@ fn fetch_and_publish(
     generation: u64,
     address: &str,
     session: &Arc<QuicSession>,
-    sender: &Sender<NetworkNotice>,
+    sender: &RepaintTx<NetworkNotice>,
     state_arc: &Arc<Mutex<NetworkState>>,
     generation_arc: &Arc<AtomicU64>,
 ) {
@@ -399,7 +403,7 @@ fn is_stale(generation: u64, current: &Arc<AtomicU64>) -> bool {
     current.load(Ordering::SeqCst) != generation
 }
 
-fn send_notice(sender: &Sender<NetworkNotice>, notice: NetworkNotice) {
+fn send_notice(sender: &RepaintTx<NetworkNotice>, notice: NetworkNotice) {
     let _ = sender.send(notice);
 }
 

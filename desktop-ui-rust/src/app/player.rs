@@ -1,8 +1,12 @@
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
+
+use eframe::egui;
+
+use super::repaint::RepaintTx;
 
 use player_core::{
     BandsListener, FolderWatcher, FolderWatcherCallback, Player, PlayerError, PlayerEvent,
@@ -20,15 +24,17 @@ pub enum PlayerNotice {
 pub struct PlayerHandle {
     notices: Receiver<PlayerNotice>,
     bands: Receiver<Vec<f64>>,
-    sender: Sender<PlayerNotice>,
+    sender: RepaintTx<PlayerNotice>,
     watcher: Arc<Mutex<Option<Arc<FolderWatcher>>>>,
     watcher_generation: Arc<AtomicU64>,
 }
 
 impl PlayerHandle {
-    pub fn start(folder_path: String) -> Self {
-        let (sender, notices) = mpsc::channel();
-        let (bands_sender, bands) = mpsc::channel();
+    pub fn start(folder_path: String, ctx: egui::Context) -> Self {
+        let (sender_tx, notices) = mpsc::channel();
+        let (bands_tx, bands) = mpsc::channel();
+        let sender = RepaintTx::new(sender_tx, ctx.clone());
+        let bands_sender = RepaintTx::new(bands_tx, ctx);
         let watcher = Arc::new(Mutex::new(None));
         let watcher_generation = Arc::new(AtomicU64::new(0));
 
@@ -93,7 +99,7 @@ impl Drop for PlayerHandle {
 }
 
 struct PlayerListenerSink {
-    sender: Sender<PlayerNotice>,
+    sender: RepaintTx<PlayerNotice>,
 }
 
 impl PlayerListener for PlayerListenerSink {
@@ -103,7 +109,7 @@ impl PlayerListener for PlayerListenerSink {
 }
 
 struct BandsListenerSink {
-    sender: Sender<Vec<f64>>,
+    sender: RepaintTx<Vec<f64>>,
 }
 
 impl BandsListener for BandsListenerSink {
@@ -113,7 +119,7 @@ impl BandsListener for BandsListenerSink {
 }
 
 struct FolderWatcherSink {
-    sender: Sender<PlayerNotice>,
+    sender: RepaintTx<PlayerNotice>,
 }
 
 impl FolderWatcherCallback for FolderWatcherSink {
@@ -122,7 +128,7 @@ impl FolderWatcherCallback for FolderWatcherSink {
     }
 }
 
-fn start_player(sender: Sender<PlayerNotice>, bands_sender: Sender<Vec<f64>>) {
+fn start_player(sender: RepaintTx<PlayerNotice>, bands_sender: RepaintTx<Vec<f64>>) {
     let thread_sender = sender.clone();
 
     let spawned = thread::Builder::new()
@@ -156,7 +162,7 @@ fn start_player(sender: Sender<PlayerNotice>, bands_sender: Sender<Vec<f64>>) {
 
 fn start_watcher(
     folder_path: String,
-    sender: Sender<PlayerNotice>,
+    sender: RepaintTx<PlayerNotice>,
     watcher: Arc<Mutex<Option<Arc<FolderWatcher>>>>,
     generation: Arc<AtomicU64>,
 ) {
@@ -202,7 +208,7 @@ fn start_watcher(
     }
 }
 
-fn send(sender: &Sender<PlayerNotice>, notice: PlayerNotice) {
+fn send(sender: &RepaintTx<PlayerNotice>, notice: PlayerNotice) {
     let _ = sender.send(notice);
 }
 

@@ -1,9 +1,12 @@
 use std::collections::BTreeSet;
-use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
+use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use eframe::egui;
 use x11rb::connection::Connection;
+
+use crate::app::RepaintTx;
 use x11rb::protocol::record::{self, ConnectionExt as _};
 use x11rb::protocol::xkb;
 use x11rb::protocol::xproto::{self, ConnectionExt as _, Keycode};
@@ -54,9 +57,10 @@ impl GlobalHotkeysHandle {
     }
 }
 
-pub fn spawn() -> (GlobalHotkeysHandle, Receiver<GlobalHotkeyNotice>) {
+pub fn spawn(ctx: egui::Context) -> (GlobalHotkeysHandle, Receiver<GlobalHotkeyNotice>) {
     let (cmd_tx, cmd_rx) = mpsc::channel();
-    let (notice_tx, notice_rx) = mpsc::channel();
+    let (notice_tx_raw, notice_rx) = mpsc::channel();
+    let notice_tx = RepaintTx::new(notice_tx_raw, ctx);
 
     let _ = thread::Builder::new()
         .name("x11-global-hotkeys".to_owned())
@@ -65,7 +69,7 @@ pub fn spawn() -> (GlobalHotkeysHandle, Receiver<GlobalHotkeyNotice>) {
     (GlobalHotkeysHandle { commands: cmd_tx }, notice_rx)
 }
 
-fn run(commands: Receiver<Command>, notices: Sender<GlobalHotkeyNotice>) {
+fn run(commands: Receiver<Command>, notices: RepaintTx<GlobalHotkeyNotice>) {
     // Раскладку читаем отдельным подключением; XRecord-поток живёт на своём.
     let (mapping, _) = match RustConnection::connect(None) {
         Ok(pair) => pair,
@@ -270,7 +274,7 @@ fn key_id(keyboard: &KeyboardInfo, keycode: Keycode) -> PhysicalKeyId {
     PhysicalKeyId::Xkb(u32::from(keycode))
 }
 
-fn drain_commands(commands: Receiver<Command>, notices: &Sender<GlobalHotkeyNotice>) {
+fn drain_commands(commands: Receiver<Command>, notices: &RepaintTx<GlobalHotkeyNotice>) {
     while let Ok(command) = commands.recv() {
         match command {
             Command::Stop => {
@@ -367,6 +371,6 @@ fn enable_detectable_auto_repeat(conn: &RustConnection) -> Result<(), ()> {
     }
 }
 
-fn send_status(notices: &Sender<GlobalHotkeyNotice>, state: GlobalHotkeysState) {
+fn send_status(notices: &RepaintTx<GlobalHotkeyNotice>, state: GlobalHotkeysState) {
     let _ = notices.send(GlobalHotkeyNotice::Status(state));
 }

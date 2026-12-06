@@ -59,7 +59,7 @@ fn app_creator<'app>(app_created: &'app Cell<bool>) -> AppCreator<'app> {
         configure_style(&cc.egui_ctx);
         app_created.set(true);
         Ok(Box::new(StudioApp {
-            app: App::load(tx, rx),
+            app: App::load(tx, rx, cc.egui_ctx.clone()),
         }) as Box<dyn eframe::App>)
     })
 }
@@ -210,13 +210,15 @@ impl eframe::App for StudioApp {
     /// окно скрыто/свёрнуто (а `ui` — нет), иначе глобальные клавиши и очередь сообщений
     /// простаивали бы, пока окно не вернут. `RequestPaintWhileHidden` держит цикл без перерисовки.
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        let _ = self.app.tx.send(Message::Tick);
+        let _ = self.app.tx.send_silent(Message::Tick);
 
         self.drain_async();
         self.handle_input(ctx);
         self.drain_async();
 
-        ctx.request_repaint_after(Duration::from_millis(10));
+        if self.app.is_animating() {
+            ctx.request_repaint_after(Duration::from_millis(10));
+        }
         ctx.send_viewport_cmd(egui::ViewportCommand::RequestPaintWhileHidden);
     }
 

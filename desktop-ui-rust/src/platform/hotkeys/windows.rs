@@ -6,6 +6,10 @@ use std::time::{Duration, Instant};
 
 use iced_core::keyboard::key::Code;
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+
+use eframe::egui;
+
+use crate::app::RepaintTx;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, KBDLLHOOKSTRUCT, MSG, PM_REMOVE, PeekMessageW, SetWindowsHookExW,
     UnhookWindowsHookEx, WH_KEYBOARD_LL, WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP,
@@ -51,9 +55,10 @@ impl GlobalHotkeysHandle {
     }
 }
 
-pub fn spawn() -> (GlobalHotkeysHandle, Receiver<GlobalHotkeyNotice>) {
+pub fn spawn(ctx: egui::Context) -> (GlobalHotkeysHandle, Receiver<GlobalHotkeyNotice>) {
     let (cmd_tx, cmd_rx) = mpsc::channel();
-    let (notice_tx, notice_rx) = mpsc::channel();
+    let (notice_tx_raw, notice_rx) = mpsc::channel();
+    let notice_tx = RepaintTx::new(notice_tx_raw, ctx);
 
     let _ = thread::Builder::new()
         .name("windows-global-hotkeys".to_owned())
@@ -62,7 +67,7 @@ pub fn spawn() -> (GlobalHotkeysHandle, Receiver<GlobalHotkeyNotice>) {
     (GlobalHotkeysHandle { commands: cmd_tx }, notice_rx)
 }
 
-fn run(commands: Receiver<Command>, notices: Sender<GlobalHotkeyNotice>) {
+fn run(commands: Receiver<Command>, notices: RepaintTx<GlobalHotkeyNotice>) {
     let (raw_tx, raw_rx) = mpsc::channel::<RawKey>();
     RAW_TX.with(|cell| *cell.borrow_mut() = Some(raw_tx));
 
@@ -170,7 +175,7 @@ unsafe extern "system" fn keyboard_hook(code: i32, wparam: WPARAM, lparam: LPARA
     CallNextHookEx(std::ptr::null_mut(), code, wparam, lparam)
 }
 
-fn send_status(notices: &Sender<GlobalHotkeyNotice>, state: GlobalHotkeysState) {
+fn send_status(notices: &RepaintTx<GlobalHotkeyNotice>, state: GlobalHotkeysState) {
     let _ = notices.send(GlobalHotkeyNotice::Status(state));
 }
 

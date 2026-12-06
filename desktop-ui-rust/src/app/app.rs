@@ -59,12 +59,12 @@ pub struct App {
     pub global_hotkeys_notices: Receiver<GlobalHotkeyNotice>,
     pub global_hotkeys_state: GlobalHotkeysState,
     pub autoplay_pending: bool,
-    pub tx: Sender<Message>,
+    pub tx: super::repaint::RepaintTx<Message>,
     pub rx: Receiver<Message>,
 }
 
 impl App {
-    pub fn load(tx: Sender<Message>, rx: Receiver<Message>) -> Self {
+    pub fn load(tx: Sender<Message>, rx: Receiver<Message>, ctx: egui::Context) -> Self {
         let settings = match settings::load() {
             Ok(settings) => settings,
             Err(error) => {
@@ -73,14 +73,14 @@ impl App {
             }
         };
 
-        let playback = PlayerHandle::start(settings.folder_address.clone());
-        let (network, network_notices) = NetworkHandle::start();
+        let playback = PlayerHandle::start(settings.folder_address.clone(), ctx.clone());
+        let (network, network_notices) = NetworkHandle::start(ctx.clone());
 
         let eq_bands_hz = vec![
             31.0, 62.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0,
         ];
 
-        let (global_hotkeys, global_notices_rx) = crate::platform::hotkeys::spawn();
+        let (global_hotkeys, global_notices_rx) = crate::platform::hotkeys::spawn(ctx.clone());
         let global_hotkeys_notices = global_notices_rx;
         let global_hotkeys_state = if settings.hotkeys_global && crate::platform::hotkeys::wayland_session() {
             GlobalHotkeysState::Unavailable(crate::platform::hotkeys::wayland::unavailable_reason())
@@ -131,7 +131,7 @@ impl App {
             global_hotkeys_notices,
             global_hotkeys_state,
             autoplay_pending,
-            tx,
+            tx: super::repaint::RepaintTx::new(tx, ctx),
             rx,
         };
         app.sync_source();
@@ -198,6 +198,10 @@ impl App {
             .and_then(|s| s.track_index)
             .map(|i| i as usize)
             .or(self.selected_track)
+    }
+
+    pub fn is_animating(&self) -> bool {
+        self.is_playing() || self.combo.is_repeating()
     }
 
     pub fn is_playing(&self) -> bool {
