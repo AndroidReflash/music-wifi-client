@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import platform.interfaces.AudioPlayer
 import platform.interfaces.BackgroundPlayback
+import platform.interfaces.TrackFiles
 import repository.interfaces.NetworkRepository
 import repository.interfaces.OfflineRepository
 import repository.interfaces.SettingsRepository
@@ -43,6 +44,7 @@ class SongsRepositoryImplRust(
     private val networkRepository: NetworkRepository,
     private val settings: SettingsRepository,
     private val offlineRepository: OfflineRepository,
+    private val trackFiles: TrackFiles,
 ) : SongsRepository {
 
     // Начальное состояние берётся не у плеера, а отсюда, и это не мелочь: спросить снимок значило
@@ -353,6 +355,14 @@ class SongsRepositoryImplRust(
      * Порядком воспроизведения распоряжается Rust: при перемешивании он сам ставит
      * выбранную дорожку первой. Считать здесь нечего.
      */
+    override fun deleteTrack(trackInfo: TrackInfo) {
+        scope.launch(Dispatchers.IO) {
+            if (!trackFiles.delete(trackInfo.trackUrl)) {
+                playerComplaint.value = "Не удалось удалить трек"
+            }
+        }
+    }
+
     override fun onTrackSelectedManually(index: Int) = Unit
 
     override fun stopAutoplay() {

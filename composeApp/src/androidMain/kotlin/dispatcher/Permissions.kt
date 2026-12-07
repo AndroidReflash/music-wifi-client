@@ -14,9 +14,10 @@ fun checkStoragePermission(context: Context): Boolean {
     return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
         Environment.isExternalStorageManager()
     } else {
-        // Для старых Android до 11 версии
+        // Для старых Android до 11 версии. WRITE нужен и для удаления файла; выданный WRITE
+        // на этих версиях включает в себя READ.
         ContextCompat.checkSelfPermission(
-            context, Manifest.permission.READ_EXTERNAL_STORAGE
+            context, Manifest.permission.WRITE_EXTERNAL_STORAGE
         ) == PackageManager.PERMISSION_GRANTED
     }
 }

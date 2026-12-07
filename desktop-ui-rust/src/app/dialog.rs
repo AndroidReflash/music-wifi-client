@@ -10,6 +10,12 @@ pub enum Dialog {
     FolderPicker(FolderPickerState),
     ColorPicker(ColorPickerState),
     HotkeysCapture(HotkeysCaptureState),
+    DeleteTrack(DeleteTrackState),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeleteTrackState {
+    pub index: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

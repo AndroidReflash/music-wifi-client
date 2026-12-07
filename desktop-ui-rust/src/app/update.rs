@@ -5,7 +5,7 @@ use player_core::{PlayerEvent, PlayerState};
 use crate::repository::{NetworkNotice, NetworkStatus};
 
 use super::dialog::{
-    ChangeIpState, ColorPickerState, Dialog, EqualizerState, FolderPickerState,
+    ChangeIpState, ColorPickerState, DeleteTrackState, Dialog, EqualizerState, FolderPickerState,
 };
 use super::{audio, folder, keyboard, persist, playlist};
 use super::{App, Message};
@@ -126,6 +126,23 @@ pub fn update(app: &mut App, message: Message) {
                 }
             }
             playlist::maybe_load_cover(app);
+        }
+        Message::DeleteTrackOpen(index) => {
+            app.dialog = Some(Dialog::DeleteTrack(DeleteTrackState { index }));
+        }
+        Message::DeleteTrackConfirm => {
+            if let Some(Dialog::DeleteTrack(state)) = app.dialog.clone() {
+                let path = app.tracks.get(state.index).map(|track| track.track_url.clone());
+                if let Some(path) = path {
+                    if let Err(error) = std::fs::remove_file(&path) {
+                        app.player_error = Some(format!("Не удалось удалить трек: {error}"));
+                    }
+                }
+            }
+            app.dialog = None;
+        }
+        Message::DeleteTrackCancel => {
+            app.dialog = None;
         }
         Message::TitlePressed => {
             app.list_scroll_to = app.current_track_index();

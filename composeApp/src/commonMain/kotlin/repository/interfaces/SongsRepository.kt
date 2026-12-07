@@ -94,6 +94,12 @@ interface SongsRepository {
     val songListOffline: StateFlow<List<TrackInfo>>
     val songListOnline: StateFlow<List<TrackInfo>>
     val isLocal : StateFlow<Boolean>
+
+    /**
+     * Удаляет файл дорожки с диска. Список обновит наблюдатель папки: удаление файла для него —
+     * такое же изменение, как любое другое.
+     */
+    fun deleteTrack(trackInfo: TrackInfo)
     fun onTrackSelectedManually(index: Int)
 
     /**

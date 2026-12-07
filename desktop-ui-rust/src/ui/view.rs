@@ -13,12 +13,17 @@ pub fn view(app: &mut App, ui: &mut Ui) {
     };
 
     widgets::dim_background(ui);
+    if let Dialog::DeleteTrack(state) = &dialog {
+        dialogs::delete_track(app, ui, state);
+        return;
+    }
     let (size, title) = match &dialog {
         Dialog::ChangeIp(_) => (Vec2::new(470.0, 540.0), "Настройки"),
         Dialog::Equalizer(_) => (Vec2::new(520.0, 360.0), "Эквалайзер"),
         Dialog::FolderPicker(_) => (Vec2::new(520.0, 450.0), "Папка"),
         Dialog::ColorPicker(_) => (Vec2::new(330.0, 340.0), "Цветовая гамма"),
         Dialog::HotkeysCapture(_) => (Vec2::new(370.0, 260.0), "Горячая клавиша"),
+        Dialog::DeleteTrack(_) => unreachable!(),
     };
 
     egui::Window::new(title)
@@ -36,6 +41,7 @@ pub fn view(app: &mut App, ui: &mut Ui) {
                 Dialog::FolderPicker(state) => dialogs::folder_picker(app, ui, state),
                 Dialog::ColorPicker(state) => dialogs::color_picker(app, ui, state),
                 Dialog::HotkeysCapture(state) => dialogs::hotkeys(app, ui, state),
+                Dialog::DeleteTrack(_) => unreachable!(),
             }
         });
 }

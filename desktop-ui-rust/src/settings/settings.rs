@@ -34,7 +34,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             server_address: String::new(),
-            is_local: false,
+            is_local: true,
             folder_address: String::new(),
             theme_color: ThemeColor::CYAN,
             show_visualizer: true,
@@ -82,7 +82,7 @@ mod tests {
         let settings = Settings::default();
 
         assert_eq!(settings.server_address, "");
-        assert!(!settings.is_local);
+        assert!(settings.is_local);
         assert_eq!(settings.theme_color, ThemeColor::CYAN);
         assert!(settings.show_visualizer);
         assert!(settings.show_cover);

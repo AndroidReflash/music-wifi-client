@@ -68,7 +68,7 @@ class SettingsRepositoryImpl(
     override val folderAddress: StateFlow<String> =
         setting { it[Keys.OFFLINE_FOLDER_ADDRESS] ?: "" }
 
-    override val isPlayingLocal: StateFlow<Boolean> = setting { it[Keys.ONLINE_TOGGLE] ?: false }
+    override val isPlayingLocal: StateFlow<Boolean> = setting { it[Keys.ONLINE_TOGGLE] ?: true }
 
     override val interfaceColor: StateFlow<Color> = setting { preferences ->
         val colorValue = preferences[Keys.THEME_COLOR]

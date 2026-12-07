@@ -21,12 +21,14 @@ import platform.PanelSettingsImpl
 import platform.HotkeySettingsImpl
 import platform.SoundSettingsImpl
 import platform.SongsLayoutImpl
+import platform.TrackFilesImpl
 import platform.interfaces.AudioPlayer
 import platform.interfaces.BackgroundPlayback
 import platform.interfaces.PanelSettings
 import platform.interfaces.HotkeySettings
 import platform.interfaces.SoundSettings
 import platform.interfaces.SongsLayout
+import platform.interfaces.TrackFiles
 import repository.OfflineRepositoryImplRust
 import repository.SongsRepositoryImplRust
 import repository.interfaces.OfflineRepository
@@ -59,6 +61,7 @@ val appModuleAndroid = module {
     singleOf(::SoundSettingsImpl) bind SoundSettings::class
     singleOf(::HotkeySettingsImpl) bind HotkeySettings::class
     singleOf(::PanelSettingsImpl) bind PanelSettings::class
+    singleOf(::TrackFilesImpl) bind TrackFiles::class
     singleOf(::SongsRepositoryImplRust) bind SongsRepository::class
     singleOf(::OfflineRepositoryImplRust) bind OfflineRepository::class
     singleOf(::FolderPickerDispatcherImpl) bind FolderPickerDispatcher::class

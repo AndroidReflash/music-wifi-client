@@ -23,14 +23,17 @@ import platform.interfaces.HotkeySettings
 import platform.interfaces.PanelSettings
 import platform.interfaces.SongsLayout
 import platform.interfaces.SoundSettings
+import dataClasses.TrackInfo
 import enums.VisualizerShape
 import ui.songScreenElements.AudioVisualizerHeight
 import ui.songScreenElements.AudioVisualizerRadial
 import ui.songScreenElements.ChangeIpDialog
+import ui.songScreenElements.ColorPickerDialog
 import ui.songScreenElements.EqualizerDialog
 import ui.songScreenElements.CoverArt
 import ui.songScreenElements.CoverImage
 import ui.songScreenElements.CustomSliderSong
+import ui.songScreenElements.DeleteTrackDialog
 import ui.songScreenElements.SongsControls
 import ui.songScreenElements.SongsList
 import ui.songScreenElements.SongsTitleBar
@@ -89,7 +92,9 @@ fun SongsScreen(
 
     var serverIp by remember { mutableStateOf("") }
     var showPopUp by remember { mutableStateOf(false) }
+    var showColorPicker by remember { mutableStateOf(false) }
     var showEqualizer by remember { mutableStateOf(false) }
+    var trackToDelete by remember { mutableStateOf<TrackInfo?>(null) }
     var isSearchActive by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
 
@@ -107,11 +112,12 @@ fun SongsScreen(
     // Спрятанное отдаётся как `null`, а не как пустой кусок разметки: место под него занимать
     // незачем, а убрать его может только расстановка.
     val shape = if (visualizerRing) VisualizerShape.RING else VisualizerShape.BARS
+    val k = 1.05f // интенсивность цвета эквалайзера (по-умолчанию кажется тусклее)
     val visualizerSlot: (@Composable (Modifier, Color) -> Unit)? = if (showVisualizer) {
         { modifier, color ->
             when (shape) {
-                VisualizerShape.BARS -> AudioVisualizerHeight(equalizer, modifier, color)
-                VisualizerShape.RING -> AudioVisualizerRadial(equalizer, modifier, color)
+                VisualizerShape.BARS -> AudioVisualizerHeight(equalizer, modifier, color.copy(alpha = k))
+                VisualizerShape.RING -> AudioVisualizerRadial(equalizer, modifier, color.copy(alpha = k))
             }
         }
     } else {
@@ -184,9 +190,11 @@ fun SongsScreen(
                     textColor = textColor,
                     listState = listState,
                     shuffle = shuffle,
+                    isLocal = isLocal,
                     error = if (!isServerAvailable && !isLocal) error else null,
                     onPlay = { song -> viewModel.play(song) },
                     onSelectedManually = { song -> viewModel.onSelectedManually(song) },
+                    onDeleteRequest = { song -> trackToDelete = song },
                     modifier = modifier,
                 )
             },
@@ -276,8 +284,9 @@ fun SongsScreen(
             },
             currentIp = currentIp,
             folderAddress =  folderAddress,
-            onThemeSelected = { newColor ->
-                viewModel.setThemeColor(newColor)
+            onColorPickerOpen = {
+                showPopUp = false
+                showColorPicker = true
             },
             showVisualizer = showVisualizer,
             showCover = showCover,
@@ -308,6 +317,32 @@ fun SongsScreen(
             soundSettings = soundSettings,
             panelSettings = panelSettings,
             hotkeySettings = hotkeySettings,
+        )
+    }
+
+    if (showColorPicker) {
+        ColorPickerDialog(
+            color = currentInterfaceColor,
+            onApply = { newColor ->
+                viewModel.setThemeColor(newColor)
+                showColorPicker = false
+                showPopUp = true
+            },
+            onDismiss = {
+                showColorPicker = false
+                showPopUp = true
+            },
+        )
+    }
+
+    trackToDelete?.let { song ->
+        DeleteTrackDialog(
+            color = currentInterfaceColor,
+            onConfirm = {
+                viewModel.deleteTrack(song)
+                trackToDelete = null
+            },
+            onDismiss = { trackToDelete = null },
         )
     }
 }

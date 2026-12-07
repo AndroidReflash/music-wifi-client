@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dataClasses.TopBarDimensions
 import enums.VisualizerShape
 import platform.interfaces.SongsLayout
@@ -109,7 +110,7 @@ class SongsLayoutImpl : SongsLayout {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                topBar(TopBarDimensions())
+                topBar(ANDROID_TOP_BAR)
                 if (panelDivider) {
                     PanelLine(interfaceColor)
                 }
@@ -135,6 +136,19 @@ class SongsLayoutImpl : SongsLayout {
         }
     }
 }
+
+/**
+ * Размеры полосы сверху для телефона: кнопки крупнее общих на ~1.4, полоса выше на столько же,
+ * чтобы они в неё помещались, и под тот же размер подтянут счётчик песен. Подпись сети и отступы
+ * не меняются, поэтому набор задан не целиком.
+ */
+private val ANDROID_TOP_BAR = TopBarDimensions(
+    height = 42.dp,
+    searchIcon = 25.dp,
+    closeIcon = 28.dp,
+    menuIcon = 28.dp,
+    counterFontSize = 20.sp,
+)
 
 /**
  * Насколько прозрачны пластинка и полосы спектра. Поверх них стоит весь экран, поэтому в полную

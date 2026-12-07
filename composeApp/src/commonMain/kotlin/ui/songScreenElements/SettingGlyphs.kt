@@ -23,10 +23,10 @@ import kotlin.math.sin
  * Пять переключателей рисованными значками: показывать ли спектр, пластинку и картинку обложки,
  * каким рисовать спектр и какого размера пластинку.
  *
- * Первые два — это «да или нет», и состояние видно цветом: включено — цветом темы, выключено —
- * серым. У вторых двух «нет» не бывает, у них два равноправных вида, поэтому состояние видно самим
- * значком: полосы или кольцо, стрелка вниз или вверх. Стрелка показывает, что сделает нажатие, а не
- * что сейчас.
+ * У первых четырёх значок всегда один и тот же, а состояние видно цветом: включено — цветом темы,
+ * выключено — серым. Так же они устроены на десктопе на Rust. Только у размера пластинки «нет» не
+ * бывает, у него два равноправных вида, поэтому состояние видно стрелкой: она показывает, что
+ * сделает нажатие, а не что сейчас.
  */
 @Composable
 fun SettingGlyphs(
@@ -56,7 +56,7 @@ fun SettingGlyphs(
             picture(if (showCoverImage) color else Color.Gray)
         }
         Canvas(glyph { onRing(!ring) }) {
-            if (ring) rays(color) else bars(color)
+            rays(if (ring) color else Color.Gray)
         }
         Canvas(glyph { onSmall(!small) }) {
             disc(color, radius = if (small) 0.20f else 0.32f, shift = -0.12f)
@@ -70,21 +70,27 @@ private fun glyph(onClick: () -> Unit): Modifier = Modifier
     .size(36.dp)
     .clickable { onClick() }
 
-/** Полосы спектра: пять столбиков разной высоты. */
+/**
+ * Полосы спектра: семь прямоугольников разной высоты. Рисунок повторяет `Icon::Bars`
+ * десктопа на Rust, чтобы переключатель выглядел одинаково на обеих платформах.
+ */
 private fun DrawScope.bars(color: Color) {
-    val thickness = size.width * 0.1f
-    val heights = listOf(0.35f, 0.6f, 0.9f, 0.5f, 0.3f)
-    val places = listOf(0.15f, 0.325f, 0.5f, 0.675f, 0.85f)
+    val side = size.minDimension
+    val barWidth = side * 0.055f
+    val middle = Offset(size.width / 2, size.height / 2)
 
-    heights.forEachIndexed { index, share ->
-        val x = size.width * places[index]
-        val half = size.height * share / 2
-        drawLine(
+    for (index in 0..6) {
+        val x = -0.33f + index * 0.11f
+        val share = when {
+            index % 3 == 0 -> 0.6f
+            index % 2 == 0 -> 0.36f
+            else -> 0.5f
+        }
+        val barHeight = side * share
+        drawRect(
             color = color,
-            start = Offset(x, size.height / 2 - half),
-            end = Offset(x, size.height / 2 + half),
-            strokeWidth = thickness,
-            cap = StrokeCap.Round,
+            topLeft = Offset(middle.x + side * x - barWidth / 2, middle.y - barHeight / 2),
+            size = Size(barWidth, barHeight),
         )
     }
 }

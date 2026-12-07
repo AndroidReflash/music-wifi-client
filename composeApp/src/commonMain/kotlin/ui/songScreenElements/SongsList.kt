@@ -30,9 +30,11 @@ fun SongsList(
     textColor: Color,
     listState: LazyListState,
     shuffle: Boolean,
+    isLocal: Boolean,
     error: String?,
     onPlay: (TrackInfo) -> Unit,
     onSelectedManually: (TrackInfo) -> Unit,
+    onDeleteRequest: (TrackInfo) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (error != null) {
@@ -52,12 +54,14 @@ fun SongsList(
             key = { song -> song.trackUrl }
         ) { song ->
             val isThisCurrent = song == songPlaying
-            SongRow(interfaceColor, song, isThisCurrent) {
+            SongRow(interfaceColor, song, isThisCurrent, isLocal, {
                 onPlay(song)
                 if (shuffle && !isThisCurrent) {
                     onSelectedManually(song)
                 }
-            }
+            }, {
+                onDeleteRequest(song)
+            })
         }
     }
 }

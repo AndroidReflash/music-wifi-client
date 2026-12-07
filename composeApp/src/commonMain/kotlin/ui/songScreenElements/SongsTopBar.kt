@@ -32,6 +32,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isUnspecified
 import dataClasses.TopBarDimensions
 import musicwifi.composeapp.generated.resources.Res
 import musicwifi.composeapp.generated.resources.close
@@ -130,7 +131,8 @@ fun SongsTopBar(
         Row(
             Modifier.fillMaxWidth().height(dimensions.height)
                 .padding(start = dimensions.horizontalPadding, end = dimensions.horizontalPadding),
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
                 Modifier.weight(1f),
@@ -180,7 +182,11 @@ fun SongsTopBar(
                 color = textColor,
                 modifier = Modifier.weight(1f),
                 textModifier = Modifier.fillMaxWidth(),
-                fontSize = dimensions.fontSize,
+                fontSize = if (dimensions.counterFontSize.isUnspecified) {
+                    dimensions.fontSize
+                } else {
+                    dimensions.counterFontSize
+                },
                 textAlign = TextAlign.End,
             )
         }

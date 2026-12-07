@@ -266,6 +266,10 @@ class SongsScreenViewModel (
         }
     }
 
+    fun deleteTrack(trackInfo: TrackInfo) {
+        songsRepository.deleteTrack(trackInfo)
+    }
+
     fun onSelectedManually(trackInfo: TrackInfo){
         songsRepository.onTrackSelectedManually(trackInfo.trackIndex)
     }

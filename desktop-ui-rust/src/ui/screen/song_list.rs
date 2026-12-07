@@ -61,25 +61,74 @@ pub fn song_list(app: &mut App, ui: &mut Ui, interface: Color32) {
         let output = scroll.show(&mut child, |ui| {
             ui.spacing_mut().item_spacing.y = ROW_SPACING;
             for (_i, (index, name)) in items.iter().enumerate() {
-                let (rect, response) = ui.allocate_exact_size(
+                let (rect, _) = ui.allocate_exact_size(
                     Vec2::new(ui.available_width(), ROW_HEIGHT),
-                    Sense::click(),
+                    Sense::hover(),
                 );
                 if target == Some(*index) {
                     ui.scroll_to_rect(rect, Some(egui::Align::Center));
                 }
                 let selected = current == Some(*index);
-                row_background(ui.painter(), rect, selected, response.hovered(), interface);
                 let color = if selected { interface } else { Color32::WHITE };
-                let painter = ui.painter().with_clip_rect(rect.shrink2(Vec2::new(8.0, 0.0)));
+
+                let dots_rect = app.settings.is_local.then(|| {
+                    egui::Rect::from_min_max(
+                        egui::pos2(rect.right() - 32.0, rect.top()),
+                        rect.max,
+                    )
+                });
+                let row_rect = match dots_rect {
+                    Some(dots) => {
+                        egui::Rect::from_min_max(rect.min, egui::pos2(dots.left(), rect.bottom()))
+                    }
+                    None => rect,
+                };
+                // Слева от названия — та же ширина, что и под точками справа: так оно остаётся
+                // по центру всей строки, а не середины оставшегося места.
+                let text_rect = match dots_rect {
+                    Some(dots) => egui::Rect::from_min_max(
+                        egui::pos2(rect.left() + 32.0, rect.top()),
+                        egui::pos2(dots.left(), rect.bottom()),
+                    ),
+                    None => rect,
+                };
+
+                let row_response = ui.interact(
+                    row_rect,
+                    ui.id().with(("song_row", *index)),
+                    Sense::click(),
+                );
+                let dots_response = dots_rect.map(|dots| {
+                    ui.interact(dots, ui.id().with(("song_dots", *index)), Sense::click())
+                });
+                let hovered = row_response.hovered()
+                    || dots_response.as_ref().is_some_and(|dots| dots.hovered());
+                row_background(ui.painter(), rect, selected, hovered, interface);
+
+                let painter = ui.painter().with_clip_rect(text_rect.shrink2(Vec2::new(8.0, 0.0)));
                 painter.text(
-                    rect.left_center() + Vec2::new(8.0, 0.0),
-                    Align2::LEFT_CENTER,
+                    text_rect.center(),
+                    Align2::CENTER_CENTER,
                     name,
                     FontId::proportional(16.0),
                     color,
                 );
-                if response.clicked() {
+
+                if let Some(dots) = dots_response {
+                    let dot_color = if dots.hovered() { interface } else { Color32::WHITE };
+                    for offset in [-6.0, 0.0, 6.0] {
+                        ui.painter().circle_filled(
+                            egui::pos2(dots.rect.center().x, dots.rect.center().y + offset),
+                            1.8,
+                            dot_color,
+                        );
+                    }
+                    if dots.clicked() {
+                        update(app, Message::DeleteTrackOpen(*index));
+                        continue;
+                    }
+                }
+                if row_response.clicked() {
                     update(app, Message::TrackPressed(*index));
                 }
             }

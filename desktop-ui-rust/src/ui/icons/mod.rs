@@ -55,14 +55,19 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, aux: f32
             }
         }
         Icon::Equalizer => {
-            for (dx, h) in [(-0.22, 0.45), (0.0, 0.7), (0.22, 0.55)] {
+            // Тот же значок, что на телефоне: три черты во всю высоту и кружки-бегунки.
+            let thin = s * 0.08;
+            let knob = s * 0.11;
+            for (place, knob_y) in [(0.25, 0.35), (0.5, 0.68), (0.75, 0.45)] {
+                let x = place - 0.5;
                 painter.line_segment(
                     [
-                        c + Vec2::new(s * dx, -s * h / 2.0),
-                        c + Vec2::new(s * dx, s * h / 2.0),
+                        c + Vec2::new(s * x, s * (0.15 - 0.5)),
+                        c + Vec2::new(s * x, s * (0.85 - 0.5)),
                     ],
-                    stroke,
+                    Stroke::new(thin, color),
                 );
+                painter.circle_filled(c + Vec2::new(s * x, s * (knob_y - 0.5)), knob, color);
             }
         }
         Icon::Close => {

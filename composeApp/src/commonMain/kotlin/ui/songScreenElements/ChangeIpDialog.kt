@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import constants.DialogConstantsDp
-import enums.AppTheme
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicTextField
@@ -34,6 +33,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import dataClasses.Hotkey
 import enums.HotkeyAction
+import musicwifi.composeapp.generated.resources.Res
+import musicwifi.composeapp.generated.resources.close
+import org.jetbrains.compose.resources.painterResource
 import platform.interfaces.HotkeySettings
 import platform.interfaces.PanelSettings
 import platform.interfaces.SoundSettings
@@ -49,7 +51,7 @@ fun ChangeIpDialog(
     onChooseOfflineFolder: () -> Unit,
     currentIp: String,
     folderAddress: String,
-    onThemeSelected: (Color) -> Unit,
+    onColorPickerOpen: () -> Unit,
     showVisualizer: Boolean,
     showCover: Boolean,
     showCoverImage: Boolean,
@@ -84,19 +86,32 @@ fun ChangeIpDialog(
         onDismissRequest = { onDismiss() },
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ){
-        Box(
-            Modifier
-            .size(width = DialogConstantsDp.Width.value, height = DialogConstantsDp.Height.value)
-            .background(Color.Black)
-            .border(1.dp, Color.White),
-            contentAlignment = Alignment.Center
-        ){
+        Column(
+            modifier = Modifier
+                .width(DialogConstantsDp.Width.value)
+                .background(Color.Black)
+                .border(1.dp, Color.White)
+                .padding(vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             var text by remember { mutableStateOf("") }
-            Column (
-                // Прокрутка нужна десктопу: там к настройкам добавляется выбор устройства
-                // вывода, а высота окна задана долей и своей не меняет. Пока содержимое влезает
-                // — а на телефоне оно влезает, — прокрутка не видна и вида не меняет.
-                modifier = Modifier.verticalScroll(rememberScrollState()),
+            // Крестик — как в окне эквалайзера: та же строка с полями по бокам и тот же значок.
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                OutlinedIcon(
+                    painter = painterResource(Res.drawable.close),
+                    contentDescription = "Закрыть настройки",
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp).clickable { onDismiss() },
+                )
+            }
+            Column(
+                // Прокрутка остаётся: на десктопе к настройкам добавляется выбор устройства
+                // вывода, и в низком окне содержимое может не влезть.
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
@@ -108,26 +123,12 @@ fun ChangeIpDialog(
                     global = hotkeysGlobal,
                     onGlobal = onHotkeysGlobal,
                 )
-                Text("Тема", color = Color.White, style = MaterialTheme.typography.bodyMedium)
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(bottom = 5.dp)
-                ) {
-                    AppTheme.entries.forEach { theme ->
-                        Box(
-                            modifier = Modifier
-                                .size(24.dp)
-                                .background(theme.color)
-                                .border(
-                                    width = if (color == theme.color) 2.dp else 1.dp,
-                                    color = Color.White
-                                )
-                                .clickable {
-                                    onThemeSelected(theme.color)
-                                }
-                        )
-                    }
+                Box(Modifier.border(1.dp, color).clickable { onColorPickerOpen() }) {
+                    Text(
+                        "Выбрать цветовую гамму",
+                        color = Color.White,
+                        modifier = Modifier.padding(5.dp)
+                    )
                 }
 
                 LabeledSwitch(

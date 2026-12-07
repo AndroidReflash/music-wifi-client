@@ -7,6 +7,7 @@ pub fn marquee(app: &mut App, ui: &mut Ui) {
     let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 30.0), Sense::click());
     let title = app.current_title();
     if !title.is_empty() {
+        let char_count = title.chars().count().max(1) as f32;
         let white = ui.painter().layout_no_wrap(
             title.clone(),
             FontId::proportional(18.0),
@@ -23,14 +24,21 @@ pub fn marquee(app: &mut App, ui: &mut Ui) {
         let offset = if fits {
             0.0
         } else {
-            marquee_offset(app.marquee_scroll, text_w - view_w)
+            let excess = text_w - view_w;
+            let four_chars = text_w / char_count * 4.0;
+            marquee_offset(app.marquee_scroll, excess + four_chars)
         };
-        let x = rect.center().x - text_w / 2.0 + offset;
+        let x = if fits {
+            rect.center().x - text_w / 2.0
+        } else {
+            rect.left() + offset
+        };
         let pos = Pos2::new(x, rect.center().y - white.size().y / 2.0);
+        let painter = ui.painter().with_clip_rect(rect);
         for (dx, dy) in [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0)] {
-            ui.painter().galley(pos + Vec2::new(dx, dy), black.clone(), Color32::BLACK);
+            painter.galley(pos + Vec2::new(dx, dy), black.clone(), Color32::BLACK);
         }
-        ui.painter().galley(pos, white, Color32::WHITE);
+        painter.galley(pos, white, Color32::WHITE);
     }
     if response.clicked() {
         update(app, Message::TitlePressed);

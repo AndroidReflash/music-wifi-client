@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -33,6 +34,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import constants.DialogConstantsDp
 import kotlin.math.roundToInt
+import musicwifi.composeapp.generated.resources.Res
+import musicwifi.composeapp.generated.resources.close
+import org.jetbrains.compose.resources.painterResource
 
 /**
  * Окно эквалайзера: по вертикальному ползунку на полосу, над ним — усиление в дБ, под ним —
@@ -67,7 +71,19 @@ fun EqualizerDialog(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text("Эквалайзер", color = Color.White, style = MaterialTheme.typography.bodyMedium)
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Эквалайзер", color = Color.White, style = MaterialTheme.typography.bodyMedium)
+                OutlinedIcon(
+                    painter = painterResource(Res.drawable.close),
+                    contentDescription = "Закрыть эквалайзер",
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp).clickable { onDismiss() },
+                )
+            }
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 6.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,

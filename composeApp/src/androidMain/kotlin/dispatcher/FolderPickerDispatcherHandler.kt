@@ -35,6 +35,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import constants.DialogConstantsDp
 import androidx.compose.runtime.collectAsState
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 
 @Composable
 fun FolderPickerEffectHandler(
@@ -47,12 +51,20 @@ fun FolderPickerEffectHandler(
     val interfaceColor by viewModel.interfaceColor.collectAsState()
     var showCustomFolderPicker by remember { mutableStateOf(false) }
 
+    val requestWritePermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) showCustomFolderPicker = true
+    }
+
     LaunchedEffect(dispatcher) {
         dispatcher.events.collect {
             if (checkStoragePermission(context)) {
                 showCustomFolderPicker = true
-            } else {
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 requestStoragePermission(context)
+            } else {
+                requestWritePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
             }
         }
     }

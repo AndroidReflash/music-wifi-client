@@ -20,6 +20,7 @@ import platform.PanelSettingsImpl
 import platform.HotkeySettingsImpl
 import platform.SoundSettingsImpl
 import platform.SongsLayoutImpl
+import platform.TrackFilesImpl
 import platform.WindowHotkeysImpl
 import platform.interfaces.AudioPlayer
 import platform.interfaces.BackgroundPlayback
@@ -28,6 +29,7 @@ import platform.interfaces.PanelSettings
 import platform.interfaces.HotkeySettings
 import platform.interfaces.SoundSettings
 import platform.interfaces.SongsLayout
+import platform.interfaces.TrackFiles
 import platform.interfaces.WindowHotkeys
 import repository.OfflineRepositoryImplRust
 import repository.SongsRepositoryImplRust
@@ -58,6 +60,7 @@ val appModuleJvm = module {
     // не открыли настройки, некому.
     singleOf(::GlobalHotkeysImpl) { createdAtStart() } bind GlobalHotkeys::class
     singleOf(::PanelSettingsImpl) bind PanelSettings::class
+    singleOf(::TrackFilesImpl) bind TrackFiles::class
     singleOf(::SongsRepositoryImplRust) bind SongsRepository::class
     singleOf(::OfflineRepositoryImplRust) bind OfflineRepository::class
     singleOf(::FolderPickerDispatcherImpl) bind FolderPickerDispatcher::class
