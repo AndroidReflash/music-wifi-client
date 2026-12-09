@@ -156,27 +156,28 @@ fun SongsTopBar(
                 } else {
                     SearchIcon(textColor, dimensions.searchIcon, onSearchActiveChange)
                 }
-            }
-            Row(
-                Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(
-                    dimensions.statusSpacing,
-                    Alignment.CenterHorizontally,
-                ),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                OutlinedIcon(
-                    painter = painterResource(Res.drawable.menu),
-                    contentDescription = "Всплывашка",
-                    tint = textColor,
-                    modifier = Modifier.size(dimensions.menuIcon).clickable { onMenu() },
-                )
-                Canvas(Modifier.size(dimensions.menuIcon).clickable { onEqualizer() }) {
-                    // Обводка, как у соседних значков: под панелью может быть картинка обложки.
-                    equalizerGlyph(Color.Black, extra = 2.dp.toPx())
-                    equalizerGlyph(textColor, extra = 0f)
+                Row(
+                    Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(
+                        dimensions.statusSpacing,
+                        Alignment.CenterHorizontally,
+                    ),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedIcon(
+                        painter = painterResource(Res.drawable.menu),
+                        contentDescription = "Всплывашка",
+                        tint = textColor,
+                        modifier = Modifier.size(dimensions.menuIcon).clickable { onMenu() },
+                    )
+                    Canvas(Modifier.size(dimensions.menuIcon).clickable { onEqualizer() }) {
+                        // Обводка, как у соседних значков: под панелью может быть картинка обложки.
+                        equalizerGlyph(Color.Black, extra = 2.dp.toPx())
+                        equalizerGlyph(textColor, extra = 0f)
+                    }
                 }
             }
+
             OutlinedText(
                 text = if (currentNumber != null) "$currentNumber / $trackCount" else "$trackCount",
                 color = textColor,
