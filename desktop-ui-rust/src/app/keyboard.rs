@@ -1,6 +1,9 @@
-use crate::platform::hotkeys::{self, GlobalHotkeysState};
-use crate::settings::{HotkeyAction, HotkeyBinding, PhysicalKeyId, MAX_COMBO_KEYS};
+use desktop_core::settings::{
+    HotkeyAction, HotkeyBinding, PhysicalKeyId, MAX_COMBO_KEYS,
+};
 use player_core::PlayerState;
+
+use crate::platform::hotkeys::{self, GlobalHotkeysState};
 
 use super::dialog::{ChangeIpState, Dialog, HotkeysCaptureState};
 use super::persist::{save, settings_repeat};

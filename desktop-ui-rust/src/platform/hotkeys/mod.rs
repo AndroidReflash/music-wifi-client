@@ -4,12 +4,11 @@ pub mod x11;
 #[cfg(windows)]
 pub mod windows;
 
-mod notice;
-mod state;
 mod wayland_session;
 
-pub use notice::GlobalHotkeyNotice;
-pub use state::GlobalHotkeysState;
+pub use desktop_core::global_hotkeys::{
+    GlobalHotkeyNotice, GlobalHotkeysState,
+};
 pub use wayland_session::wayland_session;
 
 #[cfg(unix)]

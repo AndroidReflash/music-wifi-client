@@ -2,7 +2,7 @@ use eframe::egui::{self, Color32, Ui};
 
 use crate::app::dialog::HotkeysCaptureState;
 use crate::app::{update, App, Message};
-use crate::settings::{HotkeyAction, HotkeyBinding};
+use desktop_core::settings::{HotkeyAction, HotkeyBinding};
 
 use crate::ui::theme::interface;
 use crate::ui::widgets::{action_button, muted_text, plain_button};

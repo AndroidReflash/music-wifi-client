@@ -1,4 +1,6 @@
-use eframe::egui::{self, Align, Color32, FontId, Frame, Layout, TextEdit, Ui, Vec2};
+use eframe::egui::{
+    self, Align, Align2, Color32, FontId, Frame, Layout, TextEdit, Ui, Vec2,
+};
 
 use crate::app::{update, App, Message};
 
@@ -27,7 +29,7 @@ fn search_bar(app: &mut App, ui: &mut Ui) {
                 .font(FontId::proportional(16.0))
                 .hint_text("Поиск треков...")
                 .frame(Frame::NONE)
-                .vertical_align(Align::Center),
+                .align(Align2::LEFT_CENTER),
         );
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.add_space(10.0);

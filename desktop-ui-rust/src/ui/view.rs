@@ -27,7 +27,7 @@ pub fn view(app: &mut App, ui: &mut Ui) {
     };
 
     egui::Window::new(title)
-        .id(egui::Id::new("app_dialog")) // egui 0.37 id helper warning handled at callsite-level if needed
+        .id(egui::Id::unique("app_dialog")) // egui 0.37 id helper warning handled at callsite-level if needed
         .title_bar(false)
         .resizable(false)
         .collapsible(false)

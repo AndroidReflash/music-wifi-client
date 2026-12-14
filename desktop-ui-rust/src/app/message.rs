@@ -1,14 +1,14 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use desktop_core::network::NetworkNotice;
+use desktop_core::player::{CoverImage, PlayerNotice};
+use desktop_core::settings::{
+    HotkeyAction, HotkeyBinding, PhysicalKeyId,
+};
 use player_core::{Player, PlayerError, PlayerEvent, TrackData};
 
 use crate::platform::hotkeys::GlobalHotkeyNotice;
-use crate::repository::NetworkNotice;
-use crate::settings::{HotkeyAction, HotkeyBinding};
-
-use super::player::PlayerNotice;
-use super::CoverImage;
 
 pub enum Message {
     PlayerReady(Arc<Player>),
@@ -19,13 +19,12 @@ pub enum Message {
     PlaylistFailed(String),
     Tick,
     KeyPressed {
-        key: crate::settings::PhysicalKeyId,
+        key: PhysicalKeyId,
         repeat: bool,
     },
-    KeyReleased(crate::settings::PhysicalKeyId),
+    KeyReleased(PhysicalKeyId),
     WindowUnfocused,
     SearchToggled,
-    SearchQueryChanged(String),
     TrackPressed(usize),
     DeleteTrackOpen(usize),
     DeleteTrackConfirm,
@@ -71,7 +70,7 @@ pub enum Message {
     VolumeReleased,
 
     EqualizerBandChanged(usize, f32),
-    EqualizerBandReleased(usize),
+    EqualizerBandReleased,
     EqualizerResetPressed,
 
     FolderPickerOpen,

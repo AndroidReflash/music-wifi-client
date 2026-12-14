@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::sync::mpsc;
 use std::time::Duration;
 
+use desktop_core::settings::PhysicalKeyId;
 use eframe::egui;
 use eframe::egui_wgpu::{WgpuSetup, WgpuSetupCreateNew};
 use eframe::wgpu::{Adapter, DeviceType, Surface};
@@ -182,10 +183,12 @@ impl StudioApp {
                     let key = physical_key.unwrap_or(key);
                     // Неизвестные/непривязываемые клавиши (`Copy`, `Cut`, `Paste`, `Fn`, неизвестные
                     // системе) не отслеживаются и не участвуют в сочетаниях.
-                    let Some(key) = crate::settings::code_from_egui(key) else {
+                    let Some(key) =
+                        crate::platform::egui_key::code_from_egui(key)
+                    else {
                         continue;
                     };
-                    let key = crate::settings::PhysicalKeyId::Code(key);
+                    let key = PhysicalKeyId::Code(key);
                     if pressed {
                         // При наборе текста нажатия принадлежат полю ввода; отпускания отслеживаем всегда.
                         if typing && !capture {

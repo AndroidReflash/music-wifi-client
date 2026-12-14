@@ -2,23 +2,17 @@ use std::sync::mpsc::{Receiver, Sender};
 use std::sync::Arc;
 use std::time::Instant;
 
+use desktop_core::network::{NetworkHandle, NetworkNotice, NetworkStatus};
+use desktop_core::notify::NoticeTx;
+use desktop_core::player::{CoverImage, PlayerHandle};
+use desktop_core::settings::{self, ComboTracker, Settings};
 use eframe::egui;
 use player_core::{Player, PlayerSnapshot, TrackData};
 
-use crate::settings::{self, ComboTracker, Settings};
 use crate::platform::hotkeys::{GlobalHotkeyNotice, GlobalHotkeysHandle, GlobalHotkeysState};
-use crate::repository::{NetworkHandle, NetworkNotice, NetworkStatus};
 
 use super::dialog::Dialog;
 use super::message::Message;
-use super::player::PlayerHandle;
-
-#[derive(Clone)]
-pub struct CoverImage {
-    pub width: usize,
-    pub height: usize,
-    pub pixels: Vec<u8>,
-}
 
 pub struct App {
     pub settings: Settings,
@@ -59,12 +53,13 @@ pub struct App {
     pub global_hotkeys_notices: Receiver<GlobalHotkeyNotice>,
     pub global_hotkeys_state: GlobalHotkeysState,
     pub autoplay_pending: bool,
-    pub tx: super::repaint::RepaintTx<Message>,
+    pub tx: NoticeTx<Message>,
     pub rx: Receiver<Message>,
 }
 
 impl App {
     pub fn load(tx: Sender<Message>, rx: Receiver<Message>, ctx: egui::Context) -> Self {
+        let wakeup = super::egui_wakeup(ctx);
         let settings = match settings::load() {
             Ok(settings) => settings,
             Err(error) => {
@@ -73,14 +68,18 @@ impl App {
             }
         };
 
-        let playback = PlayerHandle::start(settings.folder_address.clone(), ctx.clone());
-        let (network, network_notices) = NetworkHandle::start(ctx.clone());
+        let playback = PlayerHandle::start(
+            settings.folder_address.clone(),
+            wakeup.clone(),
+        );
+        let (network, network_notices) = NetworkHandle::start(wakeup.clone());
 
         let eq_bands_hz = vec![
             31.0, 62.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0,
         ];
 
-        let (global_hotkeys, global_notices_rx) = crate::platform::hotkeys::spawn(ctx.clone());
+        let (global_hotkeys, global_notices_rx) =
+            crate::platform::hotkeys::spawn(wakeup.clone());
         let global_hotkeys_notices = global_notices_rx;
         let global_hotkeys_state = if settings.hotkeys_global && crate::platform::hotkeys::wayland_session() {
             GlobalHotkeysState::Unavailable(crate::platform::hotkeys::wayland::unavailable_reason())
@@ -131,7 +130,7 @@ impl App {
             global_hotkeys_notices,
             global_hotkeys_state,
             autoplay_pending,
-            tx: super::repaint::RepaintTx::new(tx, ctx),
+            tx: NoticeTx::new(tx, wakeup),
             rx,
         };
         app.sync_source();

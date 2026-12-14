@@ -2,8 +2,6 @@
 
 mod app;
 mod platform;
-mod repository;
-pub mod settings;
 mod ui;
 
 fn main() -> eframe::Result {

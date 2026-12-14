@@ -18,8 +18,8 @@ pub use decoder::{cover_of, PcmSpec, TrackDecoder};
 pub use file_scanner::{scan_music_folder, TrackData};
 pub use output::{AudioOutput, DEVICE_BUFFER_FRAMES};
 pub use player_core::{
-    output_devices, track_cover, BandsListener, Player, PlayerError, PlayerEvent, PlayerListener,
-    PlayerSnapshot, PlayerState,
+    equalizer_bands, equalizer_max_db, output_devices, track_cover, BandsListener, Player,
+    PlayerError, PlayerEvent, PlayerListener, PlayerSnapshot, PlayerState,
 };
 pub use queue::RepeatMode;
 pub use quic_source::QuicSource;

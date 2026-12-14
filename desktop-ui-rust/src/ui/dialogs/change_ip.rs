@@ -1,9 +1,12 @@
-use eframe::egui::{self, Align, Color32, FontId, Layout, Pos2, ScrollArea, Sense, TextEdit, Ui, Vec2};
+use eframe::egui::{
+    self, Align, Align2, Color32, FontId, Layout, ScrollArea, Sense, TextEdit,
+    Ui, Vec2,
+};
 
 use crate::app::dialog::ChangeIpState;
 use crate::app::{update, App, Message};
 use crate::platform::hotkeys::GlobalHotkeysState;
-use crate::settings::HotkeyAction;
+use desktop_core::settings::HotkeyAction;
 
 use crate::ui::icons::{self, Icon};
 use crate::ui::screen::seek_slider::slider_bar;
@@ -64,8 +67,7 @@ pub fn change_ip(app: &mut App, ui: &mut Ui, state: &ChangeIpState) {
                                 [width, 32.0],
                                 TextEdit::singleline(&mut input)
                                     .font(egui::FontId::proportional(16.0))
-                                    .horizontal_align(egui::Align::Center)
-                                    .vertical_align(egui::Align::Center),
+                                    .align(Align2::CENTER_CENTER),
                             )
                             .changed()
                         {

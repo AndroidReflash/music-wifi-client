@@ -29,7 +29,7 @@ pub fn equalizer(app: &mut App, ui: &mut Ui, state: &EqualizerState) {
                 |ui| {
                     ui.label(egui::RichText::new(db_label(gain)).size(10.0).color(Color32::WHITE));
                     if band_slider(app, ui, index, gain, max, color) {
-                        update(app, Message::EqualizerBandReleased(index));
+                        update(app, Message::EqualizerBandReleased);
                     }
                     ui.label(egui::RichText::new(hz_label(*hz)).size(10.0).color(Color32::WHITE));
                 },

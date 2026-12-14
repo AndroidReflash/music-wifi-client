@@ -11,7 +11,7 @@ use crate::ui::widgets::action_button;
  */
 pub fn delete_track(app: &mut App, ui: &mut Ui, _state: &DeleteTrackState) {
     let color = interface(app);
-    egui::Area::new(egui::Id::new("delete_track_dialog"))
+    egui::Area::new(egui::Id::unique("delete_track_dialog"))
         .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
         .show(ui.ctx(), |ui| {
             egui::Frame::NONE

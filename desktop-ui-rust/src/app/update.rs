@@ -1,8 +1,7 @@
 use std::path::Path;
 
+use desktop_core::network::{NetworkNotice, NetworkStatus};
 use player_core::{PlayerEvent, PlayerState};
-
-use crate::repository::{NetworkNotice, NetworkStatus};
 
 use super::dialog::{
     ChangeIpState, ColorPickerState, DeleteTrackState, Dialog, EqualizerState, FolderPickerState,
@@ -112,9 +111,6 @@ pub fn update(app: &mut App, message: Message) {
             if !app.search_active {
                 app.search_query.clear();
             }
-        }
-        Message::SearchQueryChanged(value) => {
-            app.search_query = value;
         }
         Message::TrackPressed(index) => {
             app.autoplay_pending = false;
@@ -384,7 +380,7 @@ pub fn update(app: &mut App, message: Message) {
                 }
             }
         }
-        Message::EqualizerBandReleased(_) => {
+        Message::EqualizerBandReleased => {
             if let Some(Dialog::Equalizer(state)) = &app.dialog {
                 let gains = state.gains_db.clone();
                 app.settings.equalizer = gains.clone();

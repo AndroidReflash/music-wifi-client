@@ -22,10 +22,6 @@ pub enum Icon {
     Rays,
     DiscSize,
     Note,
-    SkipBackTime,
-    SkipForwardTime,
-    VolumeDown,
-    VolumeUp,
 }
 
 pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, aux: f32) {
@@ -173,36 +169,6 @@ pub fn paint(painter: &Painter, rect: Rect, icon: Icon, color: Color32, aux: f32
             arc(painter, c, s * 0.30, 35.0, 300.0, stroke);
             arrow(painter, c + Vec2::new(s * 0.28, -s * 0.06), 0.35, s * 0.13, stroke);
         }
-        Icon::SkipBackTime => {
-            painter.circle_stroke(c, s * 0.34, stroke);
-            painter.line_segment([c, c + Vec2::new(0.0, -s * 0.18)], stroke);
-            painter.line_segment([c, c + Vec2::new(-s * 0.14, s * 0.08)], stroke);
-            arrow(painter, c + Vec2::new(-s * 0.30, -s * 0.10), PI * 0.95, s * 0.10, stroke);
-        }
-        Icon::SkipForwardTime => {
-            painter.circle_stroke(c, s * 0.34, stroke);
-            painter.line_segment([c, c + Vec2::new(0.0, -s * 0.18)], stroke);
-            painter.line_segment([c, c + Vec2::new(s * 0.14, s * 0.08)], stroke);
-            arrow(painter, c + Vec2::new(s * 0.30, -s * 0.10), 0.05, s * 0.10, stroke);
-        }
-        Icon::VolumeDown => {
-            speaker(painter, c, s, stroke, color);
-            painter.line_segment(
-                [c + Vec2::new(s * 0.22, 0.0), c + Vec2::new(s * 0.38, 0.0)],
-                stroke,
-            );
-        }
-        Icon::VolumeUp => {
-            speaker(painter, c, s, stroke, color);
-            painter.line_segment(
-                [c + Vec2::new(s * 0.20, 0.0), c + Vec2::new(s * 0.40, 0.0)],
-                stroke,
-            );
-            painter.line_segment(
-                [c + Vec2::new(s * 0.30, -s * 0.10), c + Vec2::new(s * 0.30, s * 0.10)],
-                stroke,
-            );
-        }
         Icon::Bars => {
             for i in 0..7 {
                 let x = -0.33 + i as f32 * 0.11;
@@ -337,22 +303,3 @@ fn arc(painter: &Painter, center: Pos2, radius: f32, start_deg: f32, sweep_deg: 
     painter.add(Shape::line(points, stroke));
 }
 
-fn speaker(painter: &Painter, c: Pos2, s: f32, stroke: Stroke, color: Color32) {
-    let body = vec![
-        c + Vec2::new(-s * 0.34, -s * 0.10),
-        c + Vec2::new(-s * 0.16, -s * 0.10),
-        c + Vec2::new(-s * 0.02, -s * 0.22),
-        c + Vec2::new(-s * 0.02, s * 0.22),
-        c + Vec2::new(-s * 0.16, s * 0.10),
-        c + Vec2::new(-s * 0.34, s * 0.10),
-    ];
-    painter.add(Shape::convex_polygon(body, color, Stroke::NONE));
-    painter.line_segment(
-        [c + Vec2::new(s * 0.04, -s * 0.12), c + Vec2::new(s * 0.14, -s * 0.20)],
-        stroke,
-    );
-    painter.line_segment(
-        [c + Vec2::new(s * 0.04, s * 0.12), c + Vec2::new(s * 0.14, s * 0.20)],
-        stroke,
-    );
-}

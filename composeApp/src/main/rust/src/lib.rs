@@ -7,9 +7,10 @@ uniffi::setup_scaffolding!();
 pub use network::{Command, NetworkError, QuicSession, SseCallback, SseCancelToken};
 pub use offline::{FolderWatcher, FolderWatcherCallback};
 pub use player::{
-    cover_of, output_devices, track_cover, AudioOutput, BandsListener, FrameConverter, PcmSpec,
-    Player, PlayerError, PlayerEvent, PlayerListener, PlayerSnapshot, PlayerState, QuicSource,
-    RepeatMode, TrackData, TrackDecoder, DEVICE_BUFFER_FRAMES,
+    cover_of, equalizer_bands, equalizer_max_db, output_devices, track_cover, AudioOutput,
+    BandsListener, FrameConverter, PcmSpec, Player, PlayerError, PlayerEvent, PlayerListener,
+    PlayerSnapshot, PlayerState, QuicSource, RepeatMode, TrackData, TrackDecoder,
+    DEVICE_BUFFER_FRAMES,
 };
 
 // логи

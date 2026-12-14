@@ -9,8 +9,8 @@ mod error;
 mod worker;
 
 pub use api::{
-    output_devices, track_cover, BandsListener, Player, PlayerEvent, PlayerListener, PlayerSnapshot,
-    PlayerState,
+    equalizer_bands, equalizer_max_db, output_devices, track_cover, BandsListener, Player,
+    PlayerEvent, PlayerListener, PlayerSnapshot, PlayerState,
 };
 pub use error::PlayerError;
 pub use worker::Incoming;

@@ -2,7 +2,7 @@ use eframe::egui::{self, Align, Color32, Layout, Pos2, Rect, Sense, Stroke, Ui, 
 
 use crate::app::dialog::ColorPickerState;
 use crate::app::{update, App, Message};
-use crate::settings::palette::hsv_to_rgb;
+use desktop_core::settings::palette::hsv_to_rgb;
 
 use crate::ui::icons::Icon;
 use crate::ui::theme::interface;

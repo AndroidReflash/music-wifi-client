@@ -1,0 +1,16 @@
+[package]
+name = "musicwifi-cli"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "musicwifi-cli"
+path = "src/main.rs"
+
+[dependencies]
+crossterm = "0.29"
+desktop-core = { path = "../desktop-core" }
+player_core = { path = "../composeApp/src/main/rust" }
+
+[build-dependencies]
+cc = "1"

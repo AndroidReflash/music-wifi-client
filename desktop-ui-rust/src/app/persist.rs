@@ -1,6 +1,5 @@
+use desktop_core::settings;
 use player_core::RepeatMode;
-
-use crate::settings;
 
 use super::App;
 

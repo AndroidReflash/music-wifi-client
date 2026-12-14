@@ -1,6 +1,8 @@
 use std::thread;
 
-use super::{App, CoverImage, Message};
+use desktop_core::player::decode_cover;
+
+use super::{App, Message};
 
 
 
@@ -92,16 +94,4 @@ pub fn maybe_load_cover(app: &mut App) {
         let image = decode_cover(uri);
         let _ = tx.send(Message::CoverLoaded { index, image });
     });
-}
-
-
-pub fn decode_cover(uri: String) -> Option<CoverImage> {
-    let bytes = player_core::track_cover(uri).ok().flatten()?;
-    let image = image::load_from_memory(&bytes).ok()?.into_rgba8();
-    let (width, height) = image.dimensions();
-    Some(CoverImage {
-        width: width as usize,
-        height: height as usize,
-        pixels: image.into_raw(),
-    })
 }

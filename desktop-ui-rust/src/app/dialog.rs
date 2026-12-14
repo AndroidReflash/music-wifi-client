@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
-use crate::settings::palette::Hsv;
-use crate::settings::{HotkeyAction, ThemeColor};
+use desktop_core::settings::palette::Hsv;
+use desktop_core::settings::{HotkeyAction, PhysicalKeyId, ThemeColor};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Dialog {
@@ -57,9 +57,9 @@ impl FolderPickerState {
 pub struct HotkeysCaptureState {
     pub action: HotkeyAction,
     /// Сейчас зажатые клавиши в этой сессии захвата.
-    pub pressed: std::collections::BTreeSet<crate::settings::PhysicalKeyId>,
+    pub pressed: std::collections::BTreeSet<PhysicalKeyId>,
     /// Наибольший зажатый набор в этой сессии захвата.
-    pub max_pressed: std::collections::BTreeSet<crate::settings::PhysicalKeyId>,
+    pub max_pressed: std::collections::BTreeSet<PhysicalKeyId>,
     /// Уже назначили (не назначать повторно при последующих отпусканиях).
     pub committed: bool,
 }

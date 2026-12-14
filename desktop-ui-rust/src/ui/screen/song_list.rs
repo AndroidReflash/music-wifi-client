@@ -20,7 +20,7 @@ pub fn song_list(app: &mut App, ui: &mut Ui, interface: Color32) {
         .map(|(index, track)| (index, track.track_name.clone()))
         .collect();
     let target = app.list_scroll_to.take();
-    let force_offset_id = egui::Id::new("song_list_force_offset");
+    let force_offset_id = egui::Id::unique("song_list_force_offset");
 
     ui.with_layout(Layout::left_to_right(egui::Align::Min), |ui| {
         ui.add_space(8.0);
@@ -95,11 +95,11 @@ pub fn song_list(app: &mut App, ui: &mut Ui, interface: Color32) {
 
                 let row_response = ui.interact(
                     row_rect,
-                    ui.id().with(("song_row", *index)),
+                    ui.scope_id().with(("song_row", *index)),
                     Sense::click(),
                 );
                 let dots_response = dots_rect.map(|dots| {
-                    ui.interact(dots, ui.id().with(("song_dots", *index)), Sense::click())
+                    ui.interact(dots, ui.scope_id().with(("song_dots", *index)), Sense::click())
                 });
                 let hovered = row_response.hovered()
                     || dots_response.as_ref().is_some_and(|dots| dots.hovered());
@@ -142,7 +142,7 @@ pub fn song_list(app: &mut App, ui: &mut Ui, interface: Color32) {
 
         let content_height = output.content_size.y;
         let viewport_height = list_rect.height();
-        let offset = output.state.offset().y.clamp(0.0, (content_height - viewport_height).max(0.0));
+        let offset = output.state.unclamped_offset().y.clamp(0.0, (content_height - viewport_height).max(0.0));
 
         if content_height > viewport_height + 0.5 {
             let track = bar_rect.shrink2(Vec2::new(2.0, 2.0));

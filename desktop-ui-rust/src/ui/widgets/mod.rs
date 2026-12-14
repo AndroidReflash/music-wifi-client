@@ -1,7 +1,6 @@
 use eframe::egui::{self, Align2, Color32, FontId, Rect, Response, Sense, Stroke, StrokeKind, Ui, Vec2};
 
 use super::icons::{self, Icon};
-use super::theme::alpha;
 
 pub fn icon_button(ui: &mut Ui, size: f32, icon: Icon, color: Color32, aux: f32) -> Response {
     let side = size + 14.0;
@@ -79,11 +78,6 @@ pub fn switch_row(ui: &mut Ui, label: &str, value: bool, interface: Color32) -> 
     toggled
 }
 
-pub fn divider(ui: &mut Ui, height: f32, interface: Color32) {
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(1.0, height), Sense::hover());
-    ui.painter().rect_filled(rect, 0.0, interface);
-}
-
 pub fn dim_background(ui: &Ui) {
     ui.painter().rect_filled(
         ui.ctx().viewport_rect(),
@@ -117,6 +111,3 @@ pub fn muted_text(ui: &mut Ui, text: &str) {
     );
 }
 
-pub fn hover_bg(color: Color32) -> Color32 {
-    alpha(color, 30)
-}

@@ -91,7 +91,7 @@ impl QuicSession {
         INIT.call_once(|| {
             // Провайдер шифрования ставится один раз на процесс. Отказ означает, что
             // его уже поставил кто-то другой, — а нам нужно именно это.
-            drop(rustls::crypto::ring::default_provider().install_default());
+            drop(rustls::crypto::aws_lc_rs::default_provider().install_default());
         });
 
         let addr: SocketAddr = addr_str.parse().map_err(|err| NetworkError::Address {
@@ -103,10 +103,17 @@ impl QuicSession {
         })?;
 
         let (connection, endpoint) = rt.block_on(async {
-            let crypto = rustls::ClientConfig::builder()
-                .dangerous()
-                .with_custom_certificate_verifier(Arc::new(DummyCertVerifier))
-                .with_no_client_auth();
+            let provider = rustls::crypto::aws_lc_rs::default_provider();
+            let crypto = rustls::ClientConfig::builder_with_provider(
+                Arc::new(provider),
+            )
+            .with_safe_default_protocol_versions()
+            .map_err(|err| NetworkError::Connect {
+                reason: format!("версии шифрования не приняты: {err}"),
+            })?
+            .dangerous()
+            .with_custom_certificate_verifier(Arc::new(DummyCertVerifier))
+            .with_no_client_auth();
 
             let idle = Duration::from_secs(90)
                 .try_into()
