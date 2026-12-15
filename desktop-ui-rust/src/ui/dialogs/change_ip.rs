@@ -218,14 +218,14 @@ fn sound_section(app: &mut App, ui: &mut Ui, color: Color32) {
         if device_row(ui, "Системное", selected.is_empty(), color).clicked() {
             update(app, Message::OutputDevicePicked(String::new()));
         }
-        let devices = app.output_devices.clone();
+        let devices = app.sound.output_devices.clone();
         for device in devices {
             if device_row(ui, &device, device == selected, color).clicked() {
                 update(app, Message::OutputDevicePicked(device));
             }
         }
     });
-    if let Some(error) = &app.sound_error {
+    if let Some(error) = &app.sound.error {
         error_text(ui, error);
     }
     ui.vertical_centered(|ui| {
@@ -237,7 +237,7 @@ fn sound_section(app: &mut App, ui: &mut Ui, color: Color32) {
     if let Some(value) = changed {
         update(app, Message::VolumeChanged(value));
     }
-    if released && app.volume_drag.is_some() {
+    if released && app.sound.volume_drag.is_some() {
         update(app, Message::VolumeReleased);
     }
 }
@@ -263,7 +263,7 @@ fn device_row(ui: &mut Ui, label: &str, selected: bool, color: Color32) -> egui:
 }
 
 fn global_hotkeys_status(app: &App) -> String {
-    match &app.global_hotkeys_state {
+    match &app.hotkeys.state {
         GlobalHotkeysState::Off => "глобальные: выключено".to_owned(),
         GlobalHotkeysState::Unavailable(reason) => format!("глобальные: недоступно — {reason}"),
         GlobalHotkeysState::Active { rejected } if rejected.is_empty() => "глобальные: активно".to_owned(),

@@ -20,8 +20,8 @@ pub fn equalizer(app: &mut App, ui: &mut Ui, state: &EqualizerState) {
         update(app, Message::DialogDismiss);
     }
     ui.horizontal(|ui| {
-        let bands = app.eq_bands_hz.clone();
-        let max = app.eq_max_db;
+        let bands = app.sound.eq_bands_hz.clone();
+        let max = app.sound.eq_max_db;
         for (index, (hz, gain)) in bands.iter().zip(state.gains_db.iter().copied()).enumerate() {
             ui.allocate_ui_with_layout(
                 Vec2::new(42.0, 260.0),

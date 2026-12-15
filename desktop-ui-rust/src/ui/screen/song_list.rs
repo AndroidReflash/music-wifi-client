@@ -9,17 +9,18 @@ const ROW_SPACING: f32 = 3.0;
 
 pub fn song_list(app: &mut App, ui: &mut Ui, interface: Color32) {
     let current = app
+        .playback
         .snapshot
         .as_ref()
         .and_then(|s| s.track_index)
         .map(|i| i as usize)
-        .or(app.selected_track);
+        .or(app.playback.selected_track);
     let items: Vec<(usize, String)> = app
         .visible_tracks()
         .into_iter()
         .map(|(index, track)| (index, track.track_name.clone()))
         .collect();
-    let target = app.list_scroll_to.take();
+    let target = app.playback.list_scroll_to.take();
     let force_offset_id = egui::Id::unique("song_list_force_offset");
 
     ui.with_layout(Layout::left_to_right(egui::Align::Min), |ui| {

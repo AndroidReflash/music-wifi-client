@@ -13,7 +13,7 @@ pub fn draw(ui: &mut Ui, app: &mut App, rect: Rect, interface: Color32) {
     let current = app.current_track_index();
     let cover_visible = app.settings.show_cover_image
         && matches!(
-            (app.cover.as_ref(), current, app.cover_for_index),
+            (app.cover.image.as_ref(), current, app.cover.for_index),
             (Some(_), Some(current), Some(for_index)) if for_index == current
         );
     let note_visible = !cover_visible && !app.settings.show_cover && !app.settings.show_visualizer;
@@ -32,9 +32,9 @@ pub fn draw(ui: &mut Ui, app: &mut App, rect: Rect, interface: Color32) {
     }
 
     if cover_visible {
-        if let (Some(current), Some(for_index)) = (current, app.cover_for_index) {
-            if for_index == current && app.cover_texture_for != Some(current) {
-                if let Some(image) = app.cover.as_ref() {
+        if let (Some(current), Some(for_index)) = (current, app.cover.for_index) {
+            if for_index == current && app.cover.texture_for != Some(current) {
+                if let Some(image) = app.cover.image.as_ref() {
                     let color_image = ColorImage::from_rgba_unmultiplied(
                         [image.width, image.height],
                         &image.pixels,
@@ -44,12 +44,12 @@ pub fn draw(ui: &mut Ui, app: &mut App, rect: Rect, interface: Color32) {
                         color_image,
                         TextureOptions::LINEAR,
                     );
-                    app.cover_texture = Some(texture);
-                    app.cover_texture_for = Some(current);
+                    app.cover.texture = Some(texture);
+                    app.cover.texture_for = Some(current);
                 }
             }
         }
-        if let (Some(texture), Some(image)) = (app.cover_texture.as_ref(), app.cover.as_ref()) {
+        if let (Some(texture), Some(image)) = (app.cover.texture.as_ref(), app.cover.image.as_ref()) {
             let side = rect.width().min(rect.height());
             let image_rect = Rect::from_center_size(center, Vec2::splat(side)).shrink(1.0);
             let uv = square_crop_uv(image.width as f32, image.height as f32);
@@ -58,7 +58,7 @@ pub fn draw(ui: &mut Ui, app: &mut App, rect: Rect, interface: Color32) {
     }
 
     if app.settings.show_cover {
-        draw_vinyl(&painter, rect, center, interface, app.settings.cover_small, app.spin_deg);
+        draw_vinyl(&painter, rect, center, interface, app.settings.cover_small, app.playback.spin_deg);
     }
 
     visualizer::draw(ui, app, rect, center, interface);

@@ -1,3 +1,4 @@
+use desktop_core::network::NetworkStatus;
 use player_core::PlayerState;
 
 use crate::app::App;
@@ -70,8 +71,8 @@ fn draw_status(app: &mut App) {
         return;
     }
 
-    if app.search_active {
-        let line = format!("/{}_", app.search_query);
+    if app.playback.search_active {
+        let line = format!("/{}_", app.playback.search_query);
         app.frame.write_text(
             TEXT_X,
             STATUS_ROW,
@@ -87,7 +88,7 @@ fn draw_status(app: &mut App) {
     let title = title(app);
     let position = app.position_ms();
     let duration = app
-        .snapshot
+        .playback.snapshot
         .as_ref()
         .and_then(|snapshot| snapshot.duration_ms);
     let volume = (app.settings.volume * PERCENT).round() as i32;
@@ -124,29 +125,51 @@ fn draw_separator(app: &mut App) {
 
 fn title(app: &App) -> String {
     let snapshot_index = app
+        .playback
         .snapshot
         .as_ref()
         .and_then(|snapshot| snapshot.track_index)
         .and_then(|index| usize::try_from(index).ok());
-    let index = snapshot_index.or(app.selected);
+    let index = snapshot_index.or(app.playback.selected);
 
     if let Some(index) = index {
-        if let Some(track) = app.tracks.get(index) {
+        if let Some(track) = app.playback.tracks.get(index) {
             return track.track_name.clone();
         }
     }
 
-    if app.player.is_none() {
+    if app.playback.player.is_none() {
         "player not ready".to_owned()
-    } else if app.tracks.is_empty() {
+    } else if !app.settings.is_local {
+        network_title(app)
+    } else if app.playback.tracks.is_empty() {
         "no tracks".to_owned()
     } else {
         "no track".to_owned()
     }
 }
 
+fn network_title(app: &App) -> String {
+    match &app.network.status {
+        NetworkStatus::Connecting => {
+            "connecting to server...".to_owned()
+        }
+        NetworkStatus::Connected
+            if app.playback.tracks.is_empty() =>
+        {
+            "playlist is empty".to_owned()
+        }
+        NetworkStatus::Connected => String::new(),
+        NetworkStatus::Disconnected => app
+            .network
+            .error
+            .clone()
+            .unwrap_or_else(|| "server not connected".to_owned()),
+    }
+}
+
 fn state_label(app: &App) -> &'static str {
-    match app.snapshot.as_ref().map(|snapshot| snapshot.state) {
+    match app.playback.snapshot.as_ref().map(|snapshot| snapshot.state) {
         Some(PlayerState::Playing) => "playing",
         Some(PlayerState::Paused) => "paused",
         _ => "stopped",

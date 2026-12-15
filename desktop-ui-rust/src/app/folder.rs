@@ -50,16 +50,16 @@ pub fn restart_watcher(app: &mut App) {
     if !app.settings.is_local {
         return;
     }
-    app.playback.set_folder(app.settings.folder_address.clone());
-    app.tracks.clear();
-    app.selected_track = None;
-    app.cover = None;
-    app.cover_for_index = None;
-    app.cover_texture = None;
-    app.cover_texture_for = None;
-    app.cover_loading = None;
-    app.smoothed_bands.clear();
-    if let Some(player) = &app.player {
+    app.playback.handle.set_folder(app.settings.folder_address.clone());
+    app.playback.tracks.clear();
+    app.playback.selected_track = None;
+    app.cover.image = None;
+    app.cover.for_index = None;
+    app.cover.texture = None;
+    app.cover.texture_for = None;
+    app.cover.loading = None;
+    app.playback.smoothed_bands.clear();
+    if let Some(player) = &app.playback.player {
         let _ = player.set_queue(Vec::new(), None);
     }
 }

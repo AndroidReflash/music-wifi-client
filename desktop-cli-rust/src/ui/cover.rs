@@ -1,12 +1,14 @@
 use crossterm::style::Color;
 use desktop_core::player::CoverImage;
+use desktop_core::settings::RenderMode;
 
 use crate::app::App;
 use crate::constants::{
-    ANSI_PALETTE, ASCII_LUMA_RAMP, BG, CENTER_DIVISOR, CHANNEL_MAX, FG,
-    HALF_BLOCK_PIXELS, LUMINANCE_BLUE, LUMINANCE_GREEN, LUMINANCE_RED,
-    LUMINANCE_SCALE, RGBA_ALPHA, RGBA_BLUE, RGBA_CHANNELS, RGBA_GREEN,
-    RGBA_RED, UPPER_HALF_BLOCK,
+    ANSI_PALETTE, ASCII_LUMA_RAMP, BG, BRAILLE_BASE,
+    BRAILLE_COLUMNS, BRAILLE_DOTS_PER_COLUMN, CENTER_DIVISOR,
+    CHANNEL_MAX, FG, HALF_BLOCK_PIXELS, LUMINANCE_BLUE,
+    LUMINANCE_GREEN, LUMINANCE_RED, LUMINANCE_SCALE, RGBA_ALPHA,
+    RGBA_BLUE, RGBA_CHANNELS, RGBA_GREEN, RGBA_RED, UPPER_HALF_BLOCK,
 };
 use crate::terminal::{Cell, TerminalCapabilities};
 
@@ -17,6 +19,7 @@ pub struct CoverKey {
     index: usize,
     width: u16,
     height: u16,
+    mode: RenderMode,
 }
 
 pub struct RenderedCover {
@@ -27,6 +30,10 @@ pub struct RenderedCover {
 }
 
 pub(super) fn draw(app: &mut App, hint_rows: u16) {
+    let mode = app.settings.cover_render_mode;
+    if !mode_supported(mode, app.terminal.unicode) {
+        return;
+    }
     let Some(rect) = layout::cover_rect(app, hint_rows) else {
         return;
     };
@@ -37,22 +44,23 @@ pub(super) fn draw(app: &mut App, hint_rows: u16) {
         index,
         width: rect.width,
         height: rect.height,
+        mode,
     };
     let stale = app
-        .cover_render
+        .cover.render
         .as_ref()
         .map(|rendered| rendered.key != key)
         .unwrap_or(true);
     if stale {
         let rendered = {
-            let Some(image) = app.cover.as_ref() else {
+            let Some(image) = app.cover.image.as_ref() else {
                 return;
             };
             render(image, key, app.terminal)
         };
-        app.cover_render = Some(rendered);
+        app.cover.render = rendered;
     }
-    let Some(rendered) = app.cover_render.as_ref() else {
+    let Some(rendered) = app.cover.render.as_ref() else {
         return;
     };
     let width = usize::from(rendered.width);
@@ -73,21 +81,124 @@ pub(super) fn draw(app: &mut App, hint_rows: u16) {
     }
 }
 
+fn mode_supported(mode: RenderMode, unicode: bool) -> bool {
+    match mode {
+        RenderMode::Ascii => true,
+        RenderMode::Unicode | RenderMode::Braille => unicode,
+    }
+}
+
 fn render(
     image: &CoverImage,
     key: CoverKey,
     terminal: TerminalCapabilities,
-) -> RenderedCover {
-    let cells = if terminal.unicode {
-        render_half_blocks(image, key, terminal.truecolor)
-    } else {
-        render_ascii(image, key)
+) -> Option<RenderedCover> {
+    if !mode_supported(key.mode, terminal.unicode) {
+        return None;
+    }
+    let cells = match key.mode {
+        RenderMode::Ascii => render_ascii(image, key),
+        RenderMode::Unicode => {
+            render_half_blocks(image, key, terminal.truecolor)
+        }
+        RenderMode::Braille => {
+            render_braille(image, key, terminal.truecolor)
+        }
     };
-    RenderedCover {
+    Some(RenderedCover {
         key,
         width: key.width,
         height: key.height,
         cells,
+    })
+}
+
+fn render_braille(
+    image: &CoverImage,
+    key: CoverKey,
+    truecolor: bool,
+) -> Vec<Cell> {
+    let width = usize::from(key.width);
+    let height = usize::from(key.height);
+    let pixel_width = width.saturating_mul(BRAILLE_COLUMNS);
+    let pixel_height = height
+        .saturating_mul(usize::from(BRAILLE_DOTS_PER_COLUMN));
+    let mut cells = Vec::with_capacity(width * height);
+    for row in 0..height {
+        for column in 0..width {
+            let cell = braille_cell(
+                image,
+                column,
+                row,
+                pixel_width,
+                pixel_height,
+                truecolor,
+            );
+            cells.push(cell);
+        }
+    }
+    cells
+}
+
+fn braille_cell(
+    image: &CoverImage,
+    column: usize,
+    row: usize,
+    pixel_width: usize,
+    pixel_height: usize,
+    truecolor: bool,
+) -> Cell {
+    let mut bits: u32 = 0;
+    let mut red_sum: u32 = 0;
+    let mut green_sum: u32 = 0;
+    let mut blue_sum: u32 = 0;
+    let mut count: u32 = 0;
+    let x_base = column * BRAILLE_COLUMNS;
+    let y_base = row * usize::from(BRAILLE_DOTS_PER_COLUMN);
+    for sub_y in 0..usize::from(BRAILLE_DOTS_PER_COLUMN) {
+        for sub_x in 0..BRAILLE_COLUMNS {
+            let x = x_base + sub_x;
+            let y = y_base + sub_y;
+            let rgb = sample_pixel(
+                image,
+                x,
+                y,
+                pixel_width,
+                pixel_height,
+            );
+            red_sum = red_sum.saturating_add(u32::from(rgb.0));
+            green_sum =
+                green_sum.saturating_add(u32::from(rgb.1));
+            blue_sum =
+                blue_sum.saturating_add(u32::from(rgb.2));
+            count = count.saturating_add(1);
+            if usize::from(luminance(rgb)) > 127 {
+                bits |= braille_bit(sub_x, sub_y);
+            }
+        }
+    }
+    if bits == 0 || count == 0 {
+        return Cell::new(' ', FG, BG);
+    }
+    let red = (red_sum / count).min(CHANNEL_MAX) as u8;
+    let green = (green_sum / count).min(CHANNEL_MAX) as u8;
+    let blue = (blue_sum / count).min(CHANNEL_MAX) as u8;
+    let fg = terminal_color((red, green, blue), truecolor);
+    let ch = char::from_u32(BRAILLE_BASE + bits).unwrap_or(' ');
+    Cell::new(ch, fg, BG)
+}
+
+fn braille_bit(sub_x: usize, sub_y: usize) -> u32 {
+    match (sub_x, sub_y) {
+        (0, 0) => 0x01,
+        (0, 1) => 0x02,
+        (0, 2) => 0x04,
+        (0, 3) => 0x40,
+        (1, 0) => 0x08,
+        (1, 1) => 0x10,
+        (1, 2) => 0x20,
+        (1, 3) => 0x80,
+        _ => 0,
     }
 }
 

@@ -55,11 +55,12 @@ fn right_column(app: &mut App, ui: &mut Ui, interface: Color32, width: f32, heig
     seek_slider::seek_slider(app, ui, interface);
 
     if let Some(error) = app
+        .playback
         .player_error
         .as_deref()
-        .or(app.playlist_error.as_deref())
-        .or(app.network_error.as_deref())
-        .or(app.sound_error.as_deref())
+        .or(app.playback.playlist_error.as_deref())
+        .or(app.network.error.as_deref())
+        .or(app.sound.error.as_deref())
     {
         ui.label(
             egui::RichText::new(error)

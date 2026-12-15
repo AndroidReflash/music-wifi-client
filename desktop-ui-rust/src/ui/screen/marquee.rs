@@ -26,7 +26,7 @@ pub fn marquee(app: &mut App, ui: &mut Ui) {
         } else {
             let excess = text_w - view_w;
             let four_chars = text_w / char_count * 4.0;
-            marquee_offset(app.marquee_scroll, excess + four_chars)
+            marquee_offset(app.playback.marquee_scroll, excess + four_chars)
         };
         let x = if fits {
             rect.center().x - text_w / 2.0

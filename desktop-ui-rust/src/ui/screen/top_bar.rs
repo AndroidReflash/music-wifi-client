@@ -9,7 +9,7 @@ use crate::ui::widgets::icon_button;
 
 pub fn top_bar(app: &mut App, ui: &mut Ui, _interface: Color32) {
     ui.set_min_height(60.0);
-    if app.search_active {
+    if app.playback.search_active {
         search_bar(app, ui);
     } else {
         status_bar(app, ui);
@@ -25,7 +25,7 @@ fn search_bar(app: &mut App, ui: &mut Ui) {
         let width = (ui.available_width() - close_width).max(80.0);
         ui.add_sized(
             [width, 34.0],
-            TextEdit::singleline(&mut app.search_query)
+            TextEdit::singleline(&mut app.playback.search_query)
                 .font(FontId::proportional(16.0))
                 .hint_text("Поиск треков...")
                 .frame(Frame::NONE)
@@ -41,13 +41,14 @@ fn search_bar(app: &mut App, ui: &mut Ui) {
 }
 
 fn status_bar(app: &mut App, ui: &mut Ui) {
-    let count = app.tracks.len();
+    let count = app.playback.tracks.len();
     let current_index = app
+        .playback
         .snapshot
         .as_ref()
         .and_then(|s| s.track_index)
         .map(|i| i as usize)
-        .or(app.selected_track);
+        .or(app.playback.selected_track);
     let current = current_index
         .map(|i| i + 1)
         .map(|n| format!("{n} / {count}"))

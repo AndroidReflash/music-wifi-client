@@ -1,7 +1,10 @@
+use desktop_core::settings::RenderMode;
+
 use crate::app::App;
 use crate::constants::{
     ACCENT, ASCII_BAR_CHAR, BAND_AMPLITUDE_EXPONENT,
-    BAND_CURVE_EXPONENT, BAND_DROP_FRACTION, BG, CENTER_DIVISOR,
+    BAND_CURVE_EXPONENT, BAND_DROP_FRACTION, BG, BRAILLE_BASE,
+    BRAILLE_COLUMNS, BRAILLE_DOTS_PER_COLUMN, CENTER_DIVISOR,
     FULL_BLOCK, HALF_BLOCK_PIXELS, LOWER_HALF_BLOCK,
     RING_BARS_PER_SIDE, RING_BAR_FILL, RING_CENTER_DIVISOR,
     RING_FREQ_WEIGHT_BASE, RING_FREQ_WEIGHT_EXPONENT,
@@ -14,34 +17,53 @@ use crate::terminal::{Buffer, Cell};
 use super::layout::{self, Rect};
 
 pub(super) fn draw(app: &mut App, hint_rows: u16) {
+    let mode = app.settings.visualizer_render_mode;
+    if !mode_supported(mode, app.terminal.unicode) {
+        return;
+    }
     let Some(rect) = layout::visualizer_rect(app, hint_rows) else {
         return;
     };
     if rect.width == 0 || rect.height == 0 {
         return;
     }
-    let source_len = source_len(app.bands.len());
+    let source_len = source_len(app.playback.bands.len());
     if source_len == 0 {
         return;
     }
-    let unicode = app.terminal.unicode;
     let frame = &mut app.frame;
-    let bands = &app.bands;
+    let bands = &app.playback.bands;
     if app.settings.visualizer_ring {
-        if unicode {
-            draw_ring_half_blocks(
-                frame,
-                rect,
-                bands,
-                source_len,
-            );
-        } else {
-            draw_ring_ascii(frame, rect, bands, source_len);
+        match mode {
+            RenderMode::Ascii => {
+                draw_ring_ascii(frame, rect, bands, source_len);
+            }
+            RenderMode::Unicode => {
+                draw_ring_half_blocks(frame, rect, bands, source_len);
+            }
+            RenderMode::Braille => {
+                draw_ring_braille(frame, rect, bands, source_len);
+            }
         }
-    } else if unicode {
-        draw_half_blocks(frame, rect, bands, source_len);
     } else {
-        draw_ascii(frame, rect, bands, source_len);
+        match mode {
+            RenderMode::Ascii => {
+                draw_ascii(frame, rect, bands, source_len);
+            }
+            RenderMode::Unicode => {
+                draw_half_blocks(frame, rect, bands, source_len);
+            }
+            RenderMode::Braille => {
+                draw_braille(frame, rect, bands, source_len);
+            }
+        }
+    }
+}
+
+fn mode_supported(mode: RenderMode, unicode: bool) -> bool {
+    match mode {
+        RenderMode::Ascii => true,
+        RenderMode::Unicode | RenderMode::Braille => unicode,
     }
 }
 
@@ -101,12 +123,13 @@ struct RingGeometry {
 fn ring_geometry(rect: Rect) -> RingGeometry {
     let width = f64::from(rect.width);
     let height = f64::from(rect.height);
-    let pixel_height = height
-        * f64::from(HALF_BLOCK_PIXELS);
-    let side = width.min(pixel_height);
+    let dot_width = width * BRAILLE_COLUMNS as f64;
+    let dot_height = height
+        * f64::from(BRAILLE_DOTS_PER_COLUMN);
+    let side = dot_width.min(dot_height);
     RingGeometry {
-        center_x: width / RING_CENTER_DIVISOR,
-        center_y: pixel_height / RING_CENTER_DIVISOR,
+        center_x: dot_width / RING_CENTER_DIVISOR,
+        center_y: dot_height / RING_CENTER_DIVISOR,
         inner_radius: side * RING_INNER_RADIUS,
         outer_radius: side * RING_OUTER_RADIUS,
         bar_count: (side * RING_BARS_PER_SIDE)
@@ -123,18 +146,22 @@ fn draw_ring_half_blocks(
 ) {
     let width = usize::from(rect.width);
     let height = usize::from(rect.height);
-    let half = usize::from(HALF_BLOCK_PIXELS);
     if width == 0 || height == 0 {
         return;
     }
     let geometry = ring_geometry(rect);
     for column in 0..width {
-        let x = column as f64 + RING_HALF;
+        let x = (column * BRAILLE_COLUMNS) as f64
+            + BRAILLE_COLUMNS as f64 / 2.0;
         for row in 0..height {
-            let top_y =
-                (row * half) as f64 + RING_HALF;
-            let bottom_y =
-                (row * half + 1) as f64 + RING_HALF;
+            let row_base = row
+                * usize::from(BRAILLE_DOTS_PER_COLUMN);
+            let top_y = row_base as f64
+                + f64::from(HALF_BLOCK_PIXELS) / 2.0;
+            let bottom_y = (row_base
+                + usize::from(HALF_BLOCK_PIXELS))
+                as f64
+                + f64::from(HALF_BLOCK_PIXELS) / 2.0;
             let top_on = ring_bar_on(
                 x,
                 top_y,
@@ -174,18 +201,22 @@ fn draw_ring_ascii(
 ) {
     let width = usize::from(rect.width);
     let height = usize::from(rect.height);
-    let half = usize::from(HALF_BLOCK_PIXELS);
     if width == 0 || height == 0 {
         return;
     }
     let geometry = ring_geometry(rect);
     for column in 0..width {
-        let x = column as f64 + RING_HALF;
+        let x = (column * BRAILLE_COLUMNS) as f64
+            + BRAILLE_COLUMNS as f64 / 2.0;
         for row in 0..height {
-            let top_y =
-                (row * half) as f64 + RING_HALF;
-            let bottom_y =
-                (row * half + 1) as f64 + RING_HALF;
+            let row_base = row
+                * usize::from(BRAILLE_DOTS_PER_COLUMN);
+            let top_y = row_base as f64
+                + f64::from(HALF_BLOCK_PIXELS) / 2.0;
+            let bottom_y = (row_base
+                + usize::from(HALF_BLOCK_PIXELS))
+                as f64
+                + f64::from(HALF_BLOCK_PIXELS) / 2.0;
             let top_on = ring_bar_on(
                 x,
                 top_y,
@@ -298,6 +329,168 @@ fn draw_ascii(
                 Cell::new(ASCII_BAR_CHAR, ACCENT, BG),
             );
         }
+    }
+}
+
+fn draw_braille(
+    frame: &mut Buffer,
+    rect: Rect,
+    bands: &[f64],
+    source_len: usize,
+) {
+    let width = usize::from(rect.width);
+    let height = usize::from(rect.height);
+    let dot_rows = height
+        .saturating_mul(usize::from(BRAILLE_DOTS_PER_COLUMN));
+    if width == 0 || height == 0 {
+        return;
+    }
+    let column_values = braille_column_values(
+        width,
+        bands,
+        source_len,
+    );
+    for row in 0..height {
+        for column in 0..width {
+            let left = column
+                .saturating_mul(BRAILLE_COLUMNS);
+            let right = left.saturating_add(1);
+            let left_value = column_values[left];
+            let right_value = column_values[right];
+            let bits = braille_bar_bits(
+                left_value,
+                right_value,
+                row,
+                height,
+                dot_rows,
+            );
+            if bits == 0 {
+                continue;
+            }
+            let ch = char::from_u32(BRAILLE_BASE + bits)
+                .unwrap_or(' ');
+            put_cell(
+                frame,
+                rect,
+                column,
+                row,
+                Cell::new(ch, ACCENT, BG),
+            );
+        }
+    }
+}
+
+fn draw_ring_braille(
+    frame: &mut Buffer,
+    rect: Rect,
+    bands: &[f64],
+    source_len: usize,
+) {
+    let width = usize::from(rect.width);
+    let height = usize::from(rect.height);
+    if width == 0 || height == 0 {
+        return;
+    }
+    let geometry = ring_geometry(rect);
+    for column in 0..width {
+        for row in 0..height {
+            let mut bits: u32 = 0;
+            for sub_x in 0..BRAILLE_COLUMNS {
+                let x = (column * BRAILLE_COLUMNS + sub_x) as f64
+                    + RING_HALF;
+                for sub_y in 0..usize::from(BRAILLE_DOTS_PER_COLUMN) {
+                    let y = (row
+                        * usize::from(BRAILLE_DOTS_PER_COLUMN)
+                        + sub_y) as f64
+                        + RING_HALF;
+                    if ring_bar_on(
+                        x,
+                        y,
+                        &geometry,
+                        bands,
+                        source_len,
+                    ) {
+                        bits |= braille_bit(sub_x, sub_y);
+                    }
+                }
+            }
+            if bits == 0 {
+                continue;
+            }
+            let ch = char::from_u32(BRAILLE_BASE + bits)
+                .unwrap_or(' ');
+            put_cell(
+                frame,
+                rect,
+                column,
+                row,
+                Cell::new(ch, ACCENT, BG),
+            );
+        }
+    }
+}
+
+fn braille_column_values(
+    width: usize,
+    bands: &[f64],
+    source_len: usize,
+) -> Vec<f64> {
+    let columns = width.saturating_mul(BRAILLE_COLUMNS);
+    let mut values = Vec::with_capacity(columns);
+    for column in 0..columns {
+        let value = loudness(sample_band(
+            column,
+            columns,
+            bands,
+            source_len,
+        ));
+        values.push(value);
+    }
+    values
+}
+
+fn braille_bar_bits(
+    left_value: f64,
+    right_value: f64,
+    row: usize,
+    rows: usize,
+    dot_rows: usize,
+) -> u32 {
+    let (left_height, left_top) =
+        bar_cells(left_value, dot_rows);
+    let (right_height, right_top) =
+        bar_cells(right_value, dot_rows);
+    let mut bits: u32 = 0;
+    for sub_y in 0..usize::from(BRAILLE_DOTS_PER_COLUMN) {
+        let dot_row = row
+            * usize::from(BRAILLE_DOTS_PER_COLUMN)
+            + sub_y;
+        let left_on = dot_row >= left_top
+            && dot_row < left_top + left_height;
+        let right_on = dot_row >= right_top
+            && dot_row < right_top + right_height;
+        if left_on {
+            bits |= braille_bit(0, sub_y);
+        }
+        if right_on {
+            bits |= braille_bit(1, sub_y);
+        }
+    }
+    let _ = rows;
+    bits
+}
+
+fn braille_bit(sub_x: usize, sub_y: usize) -> u32 {
+    match (sub_x, sub_y) {
+        (0, 0) => 0x01,
+        (0, 1) => 0x02,
+        (0, 2) => 0x04,
+        (0, 3) => 0x40,
+        (1, 0) => 0x08,
+        (1, 1) => 0x10,
+        (1, 2) => 0x20,
+        (1, 3) => 0x80,
+        _ => 0,
     }
 }
 

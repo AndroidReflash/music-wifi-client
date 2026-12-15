@@ -25,10 +25,6 @@ impl HintItem {
         }
     }
 
-    fn width(&self) -> u16 {
-        let text = self.text();
-        display_width(&text)
-    }
 
     fn text(&self) -> String {
         format!("[{}] - \"{}\"", self.key, self.action)
@@ -151,7 +147,7 @@ fn inner_width(width: u16) -> u16 {
 }
 
 fn items_for(app: &App) -> Vec<HintItem> {
-    if app.search_active {
+    if app.playback.search_active {
         return vec![
             HintItem::new("/", "filter"),
             HintItem::new("Enter", "apply"),
@@ -181,6 +177,11 @@ fn items_for(app: &App) -> Vec<HintItem> {
         | Some(Dialog::GlobalHotkeyCapture(_)) => vec![
             HintItem::new("key", "capture"),
             HintItem::new("Esc", "cancel"),
+        ],
+        Some(Dialog::ServerAddress) => vec![
+            HintItem::new("type", "address"),
+            HintItem::new("Enter", "apply"),
+            HintItem::new("Esc", "back"),
         ],
         Some(Dialog::FolderPicker) => vec![
             HintItem::new("Up/Down", "select"),
@@ -259,6 +260,19 @@ fn track_items(app: &App) -> Vec<HintItem> {
 }
 
 fn binding_label(app: &App, action: HotkeyAction) -> String {
+    if app.settings.hotkeys_global
+        && matches!(
+            app.global_hotkeys_ui.state,
+            desktop_core::global_hotkeys::GlobalHotkeysState::Active { .. }
+        )
+    {
+        return app
+            .settings
+            .hotkeys
+            .get(&action)
+            .map(|binding| binding.to_string())
+            .unwrap_or_else(|| "<none>".to_owned());
+    }
     app.settings
         .terminal_hotkeys
         .get(&action)

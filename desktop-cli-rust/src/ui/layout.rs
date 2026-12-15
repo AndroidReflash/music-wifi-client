@@ -80,10 +80,10 @@ pub(super) fn visible_cover_index(app: &App) -> Option<usize> {
         return None;
     }
     let index = app.current_track_index()?;
-    if app.cover_for_index != Some(index) || app.cover.is_none() {
+    if app.cover.for_index != Some(index) || app.cover.image.is_none() {
         return None;
     }
-    let track = app.tracks.get(index)?;
+    let track = app.playback.tracks.get(index)?;
     if !track.is_local {
         return None;
     }

@@ -5,9 +5,27 @@ use crossterm::event::{
     KeyCode, KeyEvent, KeyModifiers, MediaKeyCode, ModifierKeyCode,
 };
 use desktop_core::settings::{
-    make_binding, HotkeyAction, HotkeyBinding,
+    make_binding, single_binding, HotkeyAction, HotkeyBinding,
     TerminalHotkeyBinding, TerminalKey,
 };
+
+pub fn single_binding_from_event(
+    key: &KeyEvent,
+) -> Option<TerminalHotkeyBinding> {
+    if key.modifiers.contains(KeyModifiers::CONTROL)
+        || key.modifiers.contains(KeyModifiers::ALT)
+        || key.modifiers.contains(KeyModifiers::SUPER)
+        || key.modifiers.contains(KeyModifiers::HYPER)
+        || key.modifiers.contains(KeyModifiers::META)
+    {
+        return None;
+    }
+    let token = terminal_key_from_code(key.code)?;
+    if is_modifier_key(&token) {
+        return None;
+    }
+    Some(single_binding(token))
+}
 
 pub fn binding_from_event(
     key: &KeyEvent,
@@ -25,7 +43,13 @@ pub fn binding_from_event(
             keys.insert(terminal_key);
         }
     }
-    let token = match key.code {
+    let token = terminal_key_from_code(key.code)?;
+    keys.insert(token);
+    make_binding(keys)
+}
+
+fn terminal_key_from_code(code: KeyCode) -> Option<TerminalKey> {
+    let token = match code {
         KeyCode::Backspace => TerminalKey::Backspace,
         KeyCode::Enter => TerminalKey::Enter,
         KeyCode::Left => TerminalKey::Left,
@@ -55,8 +79,21 @@ pub fn binding_from_event(
         KeyCode::Media(media) => media_key(media),
         KeyCode::Modifier(modifier) => modifier_key(modifier),
     };
-    keys.insert(token);
-    make_binding(keys)
+    Some(token)
+}
+
+fn is_modifier_key(key: &TerminalKey) -> bool {
+    matches!(
+        key,
+        TerminalKey::Ctrl
+            | TerminalKey::Alt
+            | TerminalKey::Shift
+            | TerminalKey::Super
+            | TerminalKey::Hyper
+            | TerminalKey::Meta
+            | TerminalKey::IsoLevel3Shift
+            | TerminalKey::IsoLevel5Shift
+    )
 }
 
 pub fn global_binding_from_event(

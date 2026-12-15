@@ -5,7 +5,7 @@ use super::{App, Message};
 
 
 pub fn eq_gains(app: &App) -> Vec<f32> {
-    let len = app.eq_bands_hz.len().max(1);
+    let len = app.sound.eq_bands_hz.len().max(1);
     let mut gains = app.settings.equalizer.clone();
     gains.resize(len, 0.0);
     gains.truncate(len);
@@ -23,7 +23,7 @@ pub fn refresh_output_devices(app: &App) {
 
 
 pub fn set_output_device(app: &App, name: String) {
-    let Some(player) = app.player.clone() else {
+    let Some(player) = app.playback.player.clone() else {
         let _ = app.tx.send(Message::OutputDeviceApplied(Err("плеер не готов".to_owned())));
         return;
     };

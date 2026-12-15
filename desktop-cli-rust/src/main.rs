@@ -20,6 +20,7 @@ use std::sync::mpsc;
 use crossterm::terminal::size as terminal_size;
 
 use desktop_core::global_hotkeys as shared_global_hotkeys;
+use desktop_core::network::NetworkHandle;
 use desktop_core::notify::Wakeup;
 use desktop_core::player::PlayerHandle;
 use desktop_core::settings::{self, Settings};
@@ -59,6 +60,8 @@ fn run() -> Result<(), Box<dyn StdError>> {
 
     let (global_hotkeys, global_hotkeys_notices) =
         shared_global_hotkeys::spawn(wakeup.clone());
+    let (network, network_notices) =
+        NetworkHandle::start(wakeup.clone());
     let playback = PlayerHandle::start(
         settings.folder_address.clone(),
         wakeup,
@@ -69,6 +72,8 @@ fn run() -> Result<(), Box<dyn StdError>> {
         height,
         settings,
         playback,
+        network,
+        network_notices,
         global_hotkeys,
         global_hotkeys_notices,
         sender.clone(),

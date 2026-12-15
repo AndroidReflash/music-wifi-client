@@ -30,24 +30,24 @@ fn draw_equalizer(app: &mut App, hint_rows: u16) {
     draw_box(&mut app.frame, x, y, width, height, "Equalizer");
 
     let rows = height.saturating_sub(4);
-    if rows == 0 || app.eq_gains.is_empty() {
+    if rows == 0 || app.equalizer.gains.is_empty() {
         return;
     }
 
-    let selected = app.eq_selected.min(app.eq_gains.len() - 1);
-    app.eq_selected = selected;
-    let first = scroll::visible_start(app.eq_first, selected, rows);
-    app.eq_first = first;
+    let selected = app.equalizer.selected.min(app.equalizer.gains.len() - 1);
+    app.equalizer.selected = selected;
+    let first = scroll::visible_start(app.equalizer.first, selected, rows);
+    app.equalizer.first = first;
 
     for row in 0..rows {
         let index = first.saturating_add(usize::from(row));
-        if index >= app.eq_gains.len() {
+        if index >= app.equalizer.gains.len() {
             break;
         }
-        let Some(hz) = app.eq_bands_hz.get(index).copied() else {
+        let Some(hz) = app.equalizer.bands_hz.get(index).copied() else {
             continue;
         };
-        let gain = app.eq_gains[index];
+        let gain = app.equalizer.gains[index];
         let is_selected = index == selected;
         let bg = if is_selected { SELECTED_BG } else { BG };
         let fg = if is_selected { SELECTED_FG } else { FG };
@@ -96,16 +96,16 @@ fn draw_devices(app: &mut App, hint_rows: u16) {
     }
     draw_box(&mut app.frame, x, y, width, height, "Output device");
 
-    let total = app.devices.len().saturating_add(1);
-    let selected = app.devices_selected.min(total - 1);
-    app.devices_selected = selected;
+    let total = app.devices.items.len().saturating_add(1);
+    let selected = app.devices.selected.min(total - 1);
+    app.devices.selected = selected;
     let rows = height.saturating_sub(4);
 
     if rows == 0 {
         return;
     }
 
-    if app.devices_loading && app.devices.is_empty() {
+    if app.devices.loading && app.devices.items.is_empty() {
         app.frame.write_text(
             x.saturating_add(TEXT_X),
             y.saturating_add(TEXT_X),
@@ -115,8 +115,8 @@ fn draw_devices(app: &mut App, hint_rows: u16) {
             width.saturating_sub(TEXT_X * 2),
         );
     } else {
-        let first = scroll::visible_start(app.devices_first, selected, rows);
-        app.devices_first = first;
+        let first = scroll::visible_start(app.devices.first, selected, rows);
+        app.devices.first = first;
 
         for row in 0..rows {
             let index = first.saturating_add(usize::from(row));
@@ -140,13 +140,13 @@ fn draw_devices(app: &mut App, hint_rows: u16) {
                 app.settings.output_device.trim().is_empty()
             } else {
                 app.settings.output_device
-                    == app.devices[index - 1]
+                    == app.devices.items[index - 1]
             };
             let marker = if current { "*" } else { " " };
             let name = if index == 0 {
                 "System default"
             } else {
-                app.devices[index - 1].as_str()
+                app.devices.items[index - 1].as_str()
             };
             let line = format!("{marker} {name}");
             app.frame.write_text(

@@ -1,11 +1,16 @@
 mod app;
 pub mod audio;
+pub mod cover_ui_state;
 pub mod dialog;
 pub mod folder;
+mod hotkeys_ui_state;
 mod keyboard;
+pub mod network_ui_state;
 pub mod persist;
+pub mod playback_ui_state;
 pub mod playlist;
 mod message;
+pub mod sound_ui_state;
 mod startup;
 mod update;
 mod wakeup;

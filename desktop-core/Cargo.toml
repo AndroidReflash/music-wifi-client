@@ -5,10 +5,9 @@ edition = "2021"
 
 [dependencies]
 player_core = { path = "../composeApp/src/main/rust" }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
 iced_core = "0.13.2"
 log = "0.4"
+rusqlite = { version = "0.32", features = ["bundled"] }
 
 [dependencies.image]
 version = "0.24"

@@ -150,16 +150,16 @@ impl StudioApp {
         while let Ok(message) = self.app.rx.try_recv() {
             update(&mut self.app, message);
         }
-        while let Ok(notice) = self.app.network_notices.try_recv() {
+        while let Ok(notice) = self.app.network.notices.try_recv() {
             update(&mut self.app, Message::Network(notice));
         }
-        while let Ok(notice) = self.app.global_hotkeys_notices.try_recv() {
+        while let Ok(notice) = self.app.hotkeys.notices.try_recv() {
             update(&mut self.app, Message::GlobalHotkey(notice));
         }
-        while let Some(notice) = self.app.playback.try_recv_notice() {
+        while let Some(notice) = self.app.playback.handle.try_recv_notice() {
             update(&mut self.app, Message::from(notice));
         }
-        if let Some(bands) = self.app.playback.drain_bands() {
+        if let Some(bands) = self.app.playback.handle.drain_bands() {
             update(&mut self.app, Message::Bands(bands));
         }
     }
@@ -238,8 +238,8 @@ impl eframe::App for StudioApp {
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
-        self.app.playback.stop();
-        self.app.network.stop();
-        self.app.global_hotkeys.stop();
+        self.app.playback.handle.stop();
+        self.app.network.handle.stop();
+        self.app.hotkeys.global.stop();
     }
 }

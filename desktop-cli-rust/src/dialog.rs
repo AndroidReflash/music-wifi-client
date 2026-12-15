@@ -7,5 +7,6 @@ pub enum Dialog {
     DeleteConfirm(usize),
     HotkeyCapture(HotkeyAction),
     GlobalHotkeyCapture(HotkeyAction),
+    ServerAddress,
     FolderPicker,
 }

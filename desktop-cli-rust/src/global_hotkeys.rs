@@ -12,6 +12,3 @@ pub fn wayland_session() -> bool {
         )
 }
 
-pub fn wayland_unavailable_reason() -> String {
-    "глобальные клавиши в Wayland недоступны".to_owned()
-}

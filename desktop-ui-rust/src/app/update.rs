@@ -15,7 +15,7 @@ pub fn update(app: &mut App, message: Message) {
             player.set_volume(app.settings.volume);
             let gains = audio::eq_gains(app);
             if let Err(error) = player.set_equalizer(gains) {
-                app.sound_error = Some(error.to_string());
+                app.sound.error = Some(error.to_string());
             }
             let device = if app.settings.output_device.trim().is_empty() {
                 None
@@ -23,45 +23,45 @@ pub fn update(app: &mut App, message: Message) {
                 Some(app.settings.output_device.clone())
             };
             if let Err(error) = player.set_output_device(device) {
-                app.sound_error = Some(error.to_string());
+                app.sound.error = Some(error.to_string());
             }
             if let Err(error) = player.set_shuffle(app.settings.shuffle) {
-                app.player_error = Some(error.to_string());
+                app.playback.player_error = Some(error.to_string());
             }
             if let Err(error) = player.set_repeat(persist::settings_repeat(app.settings.repeat)) {
-                app.player_error = Some(error.to_string());
+                app.playback.player_error = Some(error.to_string());
             }
             if !app.settings.is_local {
-                let session = app.network.session_for(&app.settings.server_address);
+                let session = app.network.handle.session_for(&app.settings.server_address);
                 if let Err(error) = player.set_session(session) {
-                    app.player_error = Some(error.to_string());
+                    app.playback.player_error = Some(error.to_string());
                 }
             }
-            app.player = Some(player);
-            app.player_error = None;
+            app.playback.player = Some(player);
+            app.playback.player_error = None;
             playlist::apply_queue(app);
             app.refresh_snapshot();
             log::info!(
                 "autoplay: player ready pending={} tracks={}",
-                app.autoplay_pending,
-                app.tracks.len()
+                app.playback.autoplay_pending,
+                app.playback.tracks.len()
             );
             playlist::maybe_autoplay(app);
         }
         Message::PlayerFailed(error) => {
-            app.player = None;
-            app.snapshot = None;
-            app.player_error = Some(error.to_string());
+            app.playback.player = None;
+            app.playback.snapshot = None;
+            app.playback.player_error = Some(error.to_string());
         }
         Message::PlayerEvent(event) => {
             if let PlayerEvent::Failed { error } = &event {
-                app.player_error = Some(error.to_string());
+                app.playback.player_error = Some(error.to_string());
             }
             if matches!(
                 event,
                 PlayerEvent::PositionChanged | PlayerEvent::TrackStarted { .. } | PlayerEvent::TrackFinished
             ) {
-                app.seek_drag = None;
+                app.playback.seek_drag = None;
             }
             app.refresh_snapshot();
             if matches!(event, PlayerEvent::TrackStarted { .. } | PlayerEvent::TrackFinished | PlayerEvent::QueueFinished) {
@@ -69,13 +69,13 @@ pub fn update(app: &mut App, message: Message) {
             }
         }
         Message::Bands(bands) => {
-            app.bands = bands;
+            app.playback.bands = bands;
         }
         Message::Playlist(tracks) => {
             if app.settings.is_local {
                 log::info!("autoplay: local playlist len={} pending={} player={} track={:?}",
-                 tracks.len(), app.autoplay_pending, app.player.is_some(),
-                  app.snapshot.as_ref().and_then(|s| s.track_index));
+                 tracks.len(), app.playback.autoplay_pending, app.playback.player.is_some(),
+                  app.playback.snapshot.as_ref().and_then(|s| s.track_index));
                 playlist::set_playlist(app, tracks, None);
                 playlist::maybe_autoplay(app);
                 playlist::maybe_load_cover(app);
@@ -83,42 +83,43 @@ pub fn update(app: &mut App, message: Message) {
         }
         Message::PlaylistFailed(reason) => {
             if app.settings.is_local {
-                app.playlist_error = Some(reason);
+                app.playback.playlist_error = Some(reason);
             }
         }
         Message::Tick => {
             let now = std::time::Instant::now();
             let dt = app
+                .playback
                 .last_tick
                 .map(|prev| (now - prev).as_secs_f32())
                 .unwrap_or(0.0);
-            app.last_tick = Some(now);
+            app.playback.last_tick = Some(now);
 
             keyboard::repeat_tick(app, now);
 
             app.refresh_snapshot();
-            app.marquee_scroll = (app.marquee_scroll + dt).rem_euclid(10000.0);
+            app.playback.marquee_scroll = (app.playback.marquee_scroll + dt).rem_euclid(10000.0);
             if app.is_playing() {
-                app.spin_deg = (app.spin_deg + 200.0 * dt.min(0.25)) % 360.0;
+                app.playback.spin_deg = (app.playback.spin_deg + 200.0 * dt.min(0.25)) % 360.0;
             }
-            if app.settings.show_visualizer && !app.bands.is_empty() {
-                crate::ui::screen::visualizer::smooth_bands(&mut app.smoothed_bands, &app.bands);
+            if app.settings.show_visualizer && !app.playback.bands.is_empty() {
+                crate::ui::screen::visualizer::smooth_bands(&mut app.playback.smoothed_bands, &app.playback.bands);
             }
             playlist::maybe_load_cover(app);
         }
         Message::SearchToggled => {
-            app.search_active = !app.search_active;
-            if !app.search_active {
-                app.search_query.clear();
+            app.playback.search_active = !app.playback.search_active;
+            if !app.playback.search_active {
+                app.playback.search_query.clear();
             }
         }
         Message::TrackPressed(index) => {
-            app.autoplay_pending = false;
-            app.selected_track = Some(index);
-            app.seek_drag = None;
-            if let Some(player) = &app.player {
+            app.playback.autoplay_pending = false;
+            app.playback.selected_track = Some(index);
+            app.playback.seek_drag = None;
+            if let Some(player) = &app.playback.player {
                 if let Err(error) = player.play_track(index as u32) {
-                    app.player_error = Some(error.to_string());
+                    app.playback.player_error = Some(error.to_string());
                 }
             }
             playlist::maybe_load_cover(app);
@@ -128,10 +129,10 @@ pub fn update(app: &mut App, message: Message) {
         }
         Message::DeleteTrackConfirm => {
             if let Some(Dialog::DeleteTrack(state)) = app.dialog.clone() {
-                let path = app.tracks.get(state.index).map(|track| track.track_url.clone());
+                let path = app.playback.tracks.get(state.index).map(|track| track.track_url.clone());
                 if let Some(path) = path {
                     if let Err(error) = std::fs::remove_file(&path) {
-                        app.player_error = Some(format!("Не удалось удалить трек: {error}"));
+                        app.playback.player_error = Some(format!("Не удалось удалить трек: {error}"));
                     }
                 }
             }
@@ -141,65 +142,67 @@ pub fn update(app: &mut App, message: Message) {
             app.dialog = None;
         }
         Message::TitlePressed => {
-            app.list_scroll_to = app.current_track_index();
+            app.playback.list_scroll_to = app.current_track_index();
         }
         Message::PlayPausePressed => {
-            app.autoplay_pending = false;
-            if let Some(player) = &app.player {
+            app.playback.autoplay_pending = false;
+            if let Some(player) = &app.playback.player {
                 let playing = app
+                    .playback
                     .snapshot
                     .as_ref()
                     .map(|s| s.state == PlayerState::Playing)
                     .unwrap_or(false);
                 let result = if playing { player.pause() } else { player.play() };
                 if let Err(error) = result {
-                    app.player_error = Some(error.to_string());
+                    app.playback.player_error = Some(error.to_string());
                 }
             }
         }
         Message::PreviousPressed => {
-            app.autoplay_pending = false;
-            if let Some(player) = &app.player {
+            app.playback.autoplay_pending = false;
+            if let Some(player) = &app.playback.player {
                 if let Err(error) = player.previous() {
-                    app.player_error = Some(error.to_string());
+                    app.playback.player_error = Some(error.to_string());
                 }
             }
         }
         Message::NextPressed => {
-            app.autoplay_pending = false;
-            if let Some(player) = &app.player {
+            app.playback.autoplay_pending = false;
+            if let Some(player) = &app.playback.player {
                 if let Err(error) = player.next() {
-                    app.player_error = Some(error.to_string());
+                    app.playback.player_error = Some(error.to_string());
                 }
             }
         }
         Message::ShufflePressed => {
-            app.autoplay_pending = false;
+            app.playback.autoplay_pending = false;
             app.settings.shuffle = !app.settings.shuffle;
-            persist::save(app);
-            if let Some(player) = &app.player {
+            persist::save_shuffle(app);
+            if let Some(player) = &app.playback.player {
                 if let Err(error) = player.set_shuffle(app.settings.shuffle) {
-                    app.player_error = Some(error.to_string());
+                    app.playback.player_error = Some(error.to_string());
                 }
             }
         }
         Message::RepeatPressed => {
-            app.autoplay_pending = false;
+            app.playback.autoplay_pending = false;
             app.settings.repeat = !app.settings.repeat;
-            persist::save(app);
-            if let Some(player) = &app.player {
+            persist::save_repeat(app);
+            if let Some(player) = &app.playback.player {
                 if let Err(error) = player.set_repeat(persist::settings_repeat(app.settings.repeat)) {
-                    app.player_error = Some(error.to_string());
+                    app.playback.player_error = Some(error.to_string());
                 }
             }
         }
         Message::SeekChanged(value) => {
-            app.seek_drag = Some(value.clamp(0.0, 1.0));
+            app.playback.seek_drag = Some(value.clamp(0.0, 1.0));
         }
         Message::SeekReleased => {
-            app.autoplay_pending = false;
-            if let (Some(fraction), Some(player)) = (app.seek_drag, &app.player) {
+            app.playback.autoplay_pending = false;
+            if let (Some(fraction), Some(player)) = (app.playback.seek_drag, &app.playback.player) {
                 let duration_ms = app
+                    .playback
                     .snapshot
                     .as_ref()
                     .and_then(|s| s.duration_ms)
@@ -207,14 +210,14 @@ pub fn update(app: &mut App, message: Message) {
                 if duration_ms > 0 {
                     let position_ms = (duration_ms as f64 * fraction as f64) as u64;
                     if let Err(error) = player.seek(position_ms) {
-                        app.player_error = Some(error.to_string());
-                        app.seek_drag = None;
+                        app.playback.player_error = Some(error.to_string());
+                        app.playback.seek_drag = None;
                     }
                 } else {
-                    app.seek_drag = None;
+                    app.playback.seek_drag = None;
                 }
             } else {
-                app.seek_drag = None;
+                app.playback.seek_drag = None;
             }
         }
 
@@ -231,7 +234,7 @@ pub fn update(app: &mut App, message: Message) {
         }
         Message::DialogDismiss => {
             app.dialog = None;
-            app.combo.clear();
+            app.hotkeys.combo.clear();
         }
         Message::ColorPickerOpen => {
             app.dialog = Some(Dialog::ColorPicker(ColorPickerState::new(
@@ -241,7 +244,7 @@ pub fn update(app: &mut App, message: Message) {
         Message::ColorPickerCancel => {
             if let Some(Dialog::ColorPicker(state)) = &app.dialog {
                 app.settings.theme_color = state.original;
-                persist::save(app);
+                persist::save_theme_color(app);
             }
             app.dialog = Some(Dialog::ChangeIp(ChangeIpState::new(
                 app.settings.server_address.clone(),
@@ -258,7 +261,7 @@ pub fn update(app: &mut App, message: Message) {
                 state.hsv.v = v.clamp(0.0, 1.0);
                 state.dragging_sv = true;
                 app.settings.theme_color = state.hsv.to_theme();
-                persist::save(app);
+                persist::save_theme_color(app);
             }
         }
         Message::ColorPickerHueChanged(h) => {
@@ -266,7 +269,7 @@ pub fn update(app: &mut App, message: Message) {
                 state.hsv.h = h.rem_euclid(360.0);
                 state.dragging_hue = true;
                 app.settings.theme_color = state.hsv.to_theme();
-                persist::save(app);
+                persist::save_theme_color(app);
             }
         }
         Message::ColorPickerDragEnd => {
@@ -283,13 +286,13 @@ pub fn update(app: &mut App, message: Message) {
         }
         Message::SwitchLocalToggled => {
             app.settings.is_local = !app.settings.is_local;
-            persist::save(app);
+            persist::save_is_local(app);
             app.sync_source();
         }
         Message::ApplyServerPressed => {
             if let Some(Dialog::ChangeIp(state)) = &app.dialog {
                 app.settings.server_address = state.ip_input.clone();
-                persist::save(app);
+                persist::save_server_address(app);
                 if !app.settings.is_local {
                     app.sync_source();
                 }
@@ -297,38 +300,38 @@ pub fn update(app: &mut App, message: Message) {
         }
         Message::ShowVisualizerToggled(value) => {
             app.settings.show_visualizer = value;
-            persist::save(app);
+            persist::save_show_visualizer(app);
         }
         Message::ShowCoverToggled(value) => {
             app.settings.show_cover = value;
-            persist::save(app);
+            persist::save_show_cover(app);
         }
         Message::ShowCoverImageToggled(value) => {
             app.settings.show_cover_image = value;
-            persist::save(app);
+            persist::save_show_cover_image(app);
         }
         Message::VisualizerRingToggled(value) => {
             app.settings.visualizer_ring = value;
-            persist::save(app);
+            persist::save_visualizer_ring(app);
         }
         Message::CoverSmallToggled(value) => {
             app.settings.cover_small = value;
-            persist::save(app);
+            persist::save_cover_small(app);
         }
         Message::AutoplayToggled(value) => {
             app.settings.autoplay = value;
-            persist::save(app);
-            app.autoplay_pending = value;
+            persist::save_autoplay(app);
+            app.playback.autoplay_pending = value;
             if value {
                 playlist::maybe_autoplay(app);
             }
         }
 
         Message::CoverLoaded { index, image } => {
-            if app.cover_loading == Some(index) {
-                app.cover_loading = None;
-                app.cover_for_index = Some(index);
-                app.cover = image;
+            if app.cover.loading == Some(index) {
+                app.cover.loading = None;
+                app.cover.for_index = Some(index);
+                app.cover.image = image;
             }
         }
 
@@ -337,37 +340,37 @@ pub fn update(app: &mut App, message: Message) {
         }
         Message::OutputDevicesLoaded(result) => match result {
             Ok(devices) => {
-                app.output_devices = devices;
-                app.sound_error = None;
+                app.sound.output_devices = devices;
+                app.sound.error = None;
             }
             Err(error) => {
-                app.sound_error = Some(error);
+                app.sound.error = Some(error);
             }
         },
         Message::OutputDevicePicked(name) => {
             app.settings.output_device = name.clone();
-            persist::save(app);
+            persist::save_output_device(app);
             audio::set_output_device(app, name);
         }
         Message::OutputDeviceApplied(result) => {
             if let Err(error) = result {
-                app.sound_error = Some(error);
+                app.sound.error = Some(error);
             } else {
-                app.sound_error = None;
+                app.sound.error = None;
             }
         }
         Message::VolumeChanged(value) => {
             let value = value.clamp(0.0, 1.0);
-            app.volume_drag = Some(value);
-            if let Some(player) = &app.player {
+            app.sound.volume_drag = Some(value);
+            if let Some(player) = &app.playback.player {
                 player.set_volume(value);
             }
         }
         Message::VolumeReleased => {
-            if let Some(value) = app.volume_drag.take() {
+            if let Some(value) = app.sound.volume_drag.take() {
                 app.settings.volume = value;
-                persist::save(app);
-                if let Some(player) = &app.player {
+                persist::save_volume(app);
+                if let Some(player) = &app.playback.player {
                     player.set_volume(value);
                 }
             }
@@ -384,8 +387,8 @@ pub fn update(app: &mut App, message: Message) {
             if let Some(Dialog::Equalizer(state)) = &app.dialog {
                 let gains = state.gains_db.clone();
                 app.settings.equalizer = gains.clone();
-                persist::save(app);
-                if let Some(player) = &app.player {
+                persist::save_equalizer(app);
+                if let Some(player) = &app.playback.player {
                     let _ = player.set_equalizer(gains);
                 }
             }
@@ -395,8 +398,8 @@ pub fn update(app: &mut App, message: Message) {
                 state.gains_db.fill(0.0);
                 let gains = state.gains_db.clone();
                 app.settings.equalizer = gains.clone();
-                persist::save(app);
-                if let Some(player) = &app.player {
+                persist::save_equalizer(app);
+                if let Some(player) = &app.playback.player {
                     let _ = player.set_equalizer(gains);
                 }
             }
@@ -442,7 +445,7 @@ pub fn update(app: &mut App, message: Message) {
         Message::FolderPickerApply => {
             if let Some(Dialog::FolderPicker(state)) = &app.dialog {
                 app.settings.folder_address = state.current.to_string_lossy().into_owned();
-                persist::save(app);
+                persist::save_folder_address(app);
                 folder::restart_watcher(app);
             }
             app.dialog = None;
@@ -478,26 +481,26 @@ pub fn update(app: &mut App, message: Message) {
                 status,
                 error,
             } => {
-                if generation != app.network_generation || app.settings.is_local || address != app.settings.server_address.trim() {
+                if generation != app.network.generation || app.settings.is_local || address != app.settings.server_address.trim() {
                     // stale response
                 } else {
-                app.network_status = status.clone();
-                app.network_error = error.clone();
+                app.network.status = status.clone();
+                app.network.error = error.clone();
                 if matches!(status, NetworkStatus::Connected) {
-                    let session = app.network.session_for(&address);
-                    if let Some(player) = &app.player {
+                    let session = app.network.handle.session_for(&address);
+                    if let Some(player) = &app.playback.player {
                         if let Err(err) = player.set_session(session) {
-                            app.player_error = Some(err.to_string());
+                            app.playback.player_error = Some(err.to_string());
                         }
                     }
                 } else {
-                    if let Some(player) = &app.player {
+                    if let Some(player) = &app.playback.player {
                         let _ = player.set_session(None);
                     }
-                    if !app.tracks.is_empty() {
+                    if !app.playback.tracks.is_empty() {
                         playlist::set_playlist(app, Vec::new(), error.clone());
                     } else {
-                        app.playlist_error = error;
+                        app.playback.playlist_error = error;
                     }
                 }
                 }
@@ -507,12 +510,12 @@ pub fn update(app: &mut App, message: Message) {
                 address,
                 tracks,
             } => {
-                if generation != app.network_generation || app.settings.is_local || address != app.settings.server_address.trim() {
+                if generation != app.network.generation || app.settings.is_local || address != app.settings.server_address.trim() {
                     // stale response
                 } else {
                     log::info!("autoplay: network playlist len={} pending={} player={} track={:?}",
-                     tracks.len(), app.autoplay_pending, app.player.is_some(),
-                     app.snapshot.as_ref().and_then(|s| s.track_index)
+                     tracks.len(), app.playback.autoplay_pending, app.playback.player.is_some(),
+                     app.playback.snapshot.as_ref().and_then(|s| s.track_index)
                      );
                     playlist::set_playlist(app, tracks, None);
                     playlist::maybe_autoplay(app);
@@ -523,10 +526,10 @@ pub fn update(app: &mut App, message: Message) {
                 generation,
                 address,
             } => {
-                if generation != app.network_generation || app.settings.is_local || address != app.settings.server_address.trim() {
+                if generation != app.network.generation || app.settings.is_local || address != app.settings.server_address.trim() {
                     // stale response
                 } else {
-                    app.network.refresh_playlist();
+                    app.network.handle.refresh_playlist();
                 }
             }
         },

@@ -15,15 +15,15 @@ pub fn draw(app: &mut App, hint_rows: u16) {
     }
 
     let available = list_width.saturating_sub(INNER_X * 2);
-    if app.tracks.is_empty() {
+    if app.playback.tracks.is_empty() {
         let message = app.error.as_deref().unwrap_or("no tracks");
         app.frame
             .write_text(TEXT_X, LIST_TOP, message, MUTED, BG, available);
         return;
     }
 
-    if app.filtered.is_empty() {
-        let message = if app.search_query.trim().is_empty() {
+    if app.playback.filtered.is_empty() {
+        let message = if app.playback.search_query.trim().is_empty() {
             "no tracks"
         } else {
             "no matches"
@@ -34,37 +34,39 @@ pub fn draw(app: &mut App, hint_rows: u16) {
     }
 
     let selected_position = app
+        .playback
         .selected
         .and_then(|index| {
-            app.filtered.iter().position(|item| *item == index)
+            app.playback.filtered.iter().position(|item| *item == index)
         })
         .unwrap_or(0);
-    if app.selected != app.filtered.get(selected_position).copied() {
-        app.selected = app.filtered.get(selected_position).copied();
+    if app.playback.selected != app.playback.filtered.get(selected_position).copied() {
+        app.playback.selected = app.playback.filtered.get(selected_position).copied();
     }
 
     let first = scroll::visible_start(
-        app.first_visible,
+        app.playback.first_visible,
         selected_position,
         rows,
     );
-    app.first_visible = first;
+    app.playback.first_visible = first;
     let playing = app
+        .playback
         .snapshot
         .as_ref()
         .and_then(|snapshot| snapshot.track_index);
 
     for row in 0..rows {
         let row_index = first.saturating_add(usize::from(row));
-        let Some(&track_index) = app.filtered.get(row_index) else {
+        let Some(&track_index) = app.playback.filtered.get(row_index) else {
             break;
         };
-        let Some(track) = app.tracks.get(track_index) else {
+        let Some(track) = app.playback.tracks.get(track_index) else {
             continue;
         };
 
         let y = LIST_TOP.saturating_add(row);
-        let is_selected = app.selected == Some(track_index);
+        let is_selected = app.playback.selected == Some(track_index);
         let is_playing =
             playing == u32::try_from(track_index).ok();
         let bg = if is_selected { SELECTED_BG } else { BG };

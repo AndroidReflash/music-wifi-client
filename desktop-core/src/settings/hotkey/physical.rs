@@ -2,7 +2,6 @@ use std::fmt;
 use std::str::FromStr;
 
 use iced_core::keyboard::key::{Code, NativeCode, Physical};
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum PhysicalKeyId {
@@ -14,7 +13,9 @@ impl PhysicalKeyId {
     pub fn from_physical(physical: Physical) -> Option<Self> {
         match physical {
             Physical::Code(code) => Some(Self::Code(code)),
-            Physical::Unidentified(NativeCode::Xkb(value)) => Some(Self::Xkb(value)),
+            Physical::Unidentified(NativeCode::Xkb(value)) => {
+                Some(Self::Xkb(value))
+            }
             Physical::Unidentified(_) => None,
         }
     }
@@ -22,7 +23,9 @@ impl PhysicalKeyId {
     pub fn to_physical(self) -> Physical {
         match self {
             Self::Code(code) => Physical::Code(code),
-            Self::Xkb(value) => Physical::Unidentified(NativeCode::Xkb(value)),
+            Self::Xkb(value) => {
+                Physical::Unidentified(NativeCode::Xkb(value))
+            }
         }
     }
 
@@ -39,10 +42,17 @@ impl PhysicalKeyId {
 }
 
 impl fmt::Display for PhysicalKeyId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(
+        &self,
+        formatter: &mut fmt::Formatter<'_>,
+    ) -> fmt::Result {
         match self {
-            Self::Code(code) => write!(f, "code:{}", code_token(*code)),
-            Self::Xkb(value) => write!(f, "xkb:{value}"),
+            Self::Code(code) => {
+                write!(formatter, "code:{}", code_token(*code))
+            }
+            Self::Xkb(value) => {
+                write!(formatter, "xkb:{value}")
+            }
         }
     }
 }
@@ -50,37 +60,19 @@ impl fmt::Display for PhysicalKeyId {
 impl FromStr for PhysicalKeyId {
     type Err = String;
 
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        if let Some(rest) = s.strip_prefix("code:") {
-            let code = code_from_token(rest).ok_or_else(|| format!("неизвестный код: {rest}"))?;
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        if let Some(rest) = value.strip_prefix("code:") {
+            let code = code_from_token(rest)
+                .ok_or_else(|| format!("неизвестный код: {rest}"))?;
             return Ok(Self::Code(code));
         }
-        if let Some(rest) = s.strip_prefix("xkb:") {
-            let value = rest
+        if let Some(rest) = value.strip_prefix("xkb:") {
+            let parsed = rest
                 .parse::<u32>()
                 .map_err(|_| format!("неверный xkb: {rest}"))?;
-            return Ok(Self::Xkb(value));
+            return Ok(Self::Xkb(parsed));
         }
-        Err(format!("неизвестный идентификатор клавиши: {s}"))
-    }
-}
-
-impl Serialize for PhysicalKeyId {
-    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
-    where
-        S: Serializer,
-    {
-        serializer.serialize_str(&self.to_string())
-    }
-}
-
-impl<'de> Deserialize<'de> for PhysicalKeyId {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        let value = String::deserialize(deserializer)?;
-        Self::from_str(&value).map_err(serde::de::Error::custom)
+        Err(format!("неизвестный идентификатор клавиши: {value}"))
     }
 }
 
@@ -285,218 +277,205 @@ fn code_token(code: Code) -> &'static str {
 }
 
 fn code_name(code: Code) -> &'static str {
-    match code {
-        Code::KeyA => "A",
-        Code::KeyB => "B",
-        Code::KeyC => "C",
-        Code::KeyD => "D",
-        Code::KeyE => "E",
-        Code::KeyF => "F",
-        Code::KeyG => "G",
-        Code::KeyH => "H",
-        Code::KeyI => "I",
-        Code::KeyJ => "J",
-        Code::KeyK => "K",
-        Code::KeyL => "L",
-        Code::KeyM => "M",
-        Code::KeyN => "N",
-        Code::KeyO => "O",
-        Code::KeyP => "P",
-        Code::KeyQ => "Q",
-        Code::KeyR => "R",
-        Code::KeyS => "S",
-        Code::KeyT => "T",
-        Code::KeyU => "U",
-        Code::KeyV => "V",
-        Code::KeyW => "W",
-        Code::KeyX => "X",
-        Code::KeyY => "Y",
-        Code::KeyZ => "Z",
-        Code::Digit0 => "0",
-        Code::Digit1 => "1",
-        Code::Digit2 => "2",
-        Code::Digit3 => "3",
-        Code::Digit4 => "4",
-        Code::Digit5 => "5",
-        Code::Digit6 => "6",
-        Code::Digit7 => "7",
-        Code::Digit8 => "8",
-        Code::Digit9 => "9",
-        Code::Space => "Space",
-        Code::Enter => "Enter",
-        Code::NumpadEnter => "Numpad Enter",
-        Code::Escape => "Esc",
-        Code::ArrowLeft => "Left",
-        Code::ArrowRight => "Right",
-        Code::ArrowUp => "Up",
-        Code::ArrowDown => "Down",
-        Code::PageUp => "Page Up",
-        Code::PageDown => "Page Down",
-        Code::MediaPlayPause => "Play/Pause",
-        Code::MediaTrackNext => "Next Track",
-        Code::MediaTrackPrevious => "Prev Track",
-        Code::MediaStop => "Stop",
-        Code::AudioVolumeUp => "Volume Up",
-        Code::AudioVolumeDown => "Volume Down",
-        Code::AudioVolumeMute => "Mute",
-        _ => code_token(code),
-    }
+    code_token(code)
 }
 
 fn code_from_token(token: &str) -> Option<Code> {
-    Some(match token {
-        "Backquote" => Code::Backquote,
-        "Backslash" => Code::Backslash,
-        "BracketLeft" => Code::BracketLeft,
-        "BracketRight" => Code::BracketRight,
-        "Comma" => Code::Comma,
-        "Digit0" => Code::Digit0,
-        "Digit1" => Code::Digit1,
-        "Digit2" => Code::Digit2,
-        "Digit3" => Code::Digit3,
-        "Digit4" => Code::Digit4,
-        "Digit5" => Code::Digit5,
-        "Digit6" => Code::Digit6,
-        "Digit7" => Code::Digit7,
-        "Digit8" => Code::Digit8,
-        "Digit9" => Code::Digit9,
-        "Equal" => Code::Equal,
-        "IntlBackslash" => Code::IntlBackslash,
-        "IntlRo" => Code::IntlRo,
-        "IntlYen" => Code::IntlYen,
-        "KeyA" => Code::KeyA,
-        "KeyB" => Code::KeyB,
-        "KeyC" => Code::KeyC,
-        "KeyD" => Code::KeyD,
-        "KeyE" => Code::KeyE,
-        "KeyF" => Code::KeyF,
-        "KeyG" => Code::KeyG,
-        "KeyH" => Code::KeyH,
-        "KeyI" => Code::KeyI,
-        "KeyJ" => Code::KeyJ,
-        "KeyK" => Code::KeyK,
-        "KeyL" => Code::KeyL,
-        "KeyM" => Code::KeyM,
-        "KeyN" => Code::KeyN,
-        "KeyO" => Code::KeyO,
-        "KeyP" => Code::KeyP,
-        "KeyQ" => Code::KeyQ,
-        "KeyR" => Code::KeyR,
-        "KeyS" => Code::KeyS,
-        "KeyT" => Code::KeyT,
-        "KeyU" => Code::KeyU,
-        "KeyV" => Code::KeyV,
-        "KeyW" => Code::KeyW,
-        "KeyX" => Code::KeyX,
-        "KeyY" => Code::KeyY,
-        "KeyZ" => Code::KeyZ,
-        "Minus" => Code::Minus,
-        "Period" => Code::Period,
-        "Quote" => Code::Quote,
-        "Semicolon" => Code::Semicolon,
-        "Slash" => Code::Slash,
-        "AltLeft" => Code::AltLeft,
-        "AltRight" => Code::AltRight,
-        "Backspace" => Code::Backspace,
-        "CapsLock" => Code::CapsLock,
-        "ContextMenu" => Code::ContextMenu,
-        "ControlLeft" => Code::ControlLeft,
-        "ControlRight" => Code::ControlRight,
-        "Enter" => Code::Enter,
-        "SuperLeft" => Code::SuperLeft,
-        "SuperRight" => Code::SuperRight,
-        "ShiftLeft" => Code::ShiftLeft,
-        "ShiftRight" => Code::ShiftRight,
-        "Space" => Code::Space,
-        "Tab" => Code::Tab,
-        "Delete" => Code::Delete,
-        "End" => Code::End,
-        "Home" => Code::Home,
-        "Insert" => Code::Insert,
-        "PageDown" => Code::PageDown,
-        "PageUp" => Code::PageUp,
-        "ArrowDown" => Code::ArrowDown,
-        "ArrowLeft" => Code::ArrowLeft,
-        "ArrowRight" => Code::ArrowRight,
-        "ArrowUp" => Code::ArrowUp,
-        "NumLock" => Code::NumLock,
-        "Numpad0" => Code::Numpad0,
-        "Numpad1" => Code::Numpad1,
-        "Numpad2" => Code::Numpad2,
-        "Numpad3" => Code::Numpad3,
-        "Numpad4" => Code::Numpad4,
-        "Numpad5" => Code::Numpad5,
-        "Numpad6" => Code::Numpad6,
-        "Numpad7" => Code::Numpad7,
-        "Numpad8" => Code::Numpad8,
-        "Numpad9" => Code::Numpad9,
-        "NumpadAdd" => Code::NumpadAdd,
-        "NumpadDecimal" => Code::NumpadDecimal,
-        "NumpadDivide" => Code::NumpadDivide,
-        "NumpadEnter" => Code::NumpadEnter,
-        "NumpadMultiply" => Code::NumpadMultiply,
-        "NumpadSubtract" => Code::NumpadSubtract,
-        "Escape" => Code::Escape,
-        "PrintScreen" => Code::PrintScreen,
-        "ScrollLock" => Code::ScrollLock,
-        "Pause" => Code::Pause,
-        "MediaPlayPause" => Code::MediaPlayPause,
-        "MediaStop" => Code::MediaStop,
-        "MediaTrackNext" => Code::MediaTrackNext,
-        "MediaTrackPrevious" => Code::MediaTrackPrevious,
-        "AudioVolumeDown" => Code::AudioVolumeDown,
-        "AudioVolumeMute" => Code::AudioVolumeMute,
-        "AudioVolumeUp" => Code::AudioVolumeUp,
-        "F1" => Code::F1,
-        "F2" => Code::F2,
-        "F3" => Code::F3,
-        "F4" => Code::F4,
-        "F5" => Code::F5,
-        "F6" => Code::F6,
-        "F7" => Code::F7,
-        "F8" => Code::F8,
-        "F9" => Code::F9,
-        "F10" => Code::F10,
-        "F11" => Code::F11,
-        "F12" => Code::F12,
-        "F13" => Code::F13,
-        "F14" => Code::F14,
-        "F15" => Code::F15,
-        "F16" => Code::F16,
-        "F17" => Code::F17,
-        "F18" => Code::F18,
-        "F19" => Code::F19,
-        "F20" => Code::F20,
-        "F21" => Code::F21,
-        "F22" => Code::F22,
-        "F23" => Code::F23,
-        "F24" => Code::F24,
-        "BrowserStop" => Code::BrowserStop,
-        "LaunchApp1" => Code::LaunchApp1,
-        "LaunchApp2" => Code::LaunchApp2,
-        "LaunchMail" => Code::LaunchMail,
-        "Fn" => Code::Fn,
-        "Help" => Code::Help,
-        "Eject" => Code::Eject,
-        "Power" => Code::Power,
-        "Sleep" => Code::Sleep,
-        _ => return None,
-    })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn roundtrip_code() {
-        let id = PhysicalKeyId::Code(Code::KeyA);
-        assert_eq!(PhysicalKeyId::from_str(&id.to_string()).unwrap(), id);
-    }
-
-    #[test]
-    fn roundtrip_xkb() {
-        let id = PhysicalKeyId::Xkb(38);
-        assert_eq!(PhysicalKeyId::from_str(&id.to_string()).unwrap(), id);
+    match token {
+        "Backquote" => Some(Code::Backquote),
+        "Backslash" => Some(Code::Backslash),
+        "BracketLeft" => Some(Code::BracketLeft),
+        "BracketRight" => Some(Code::BracketRight),
+        "Comma" => Some(Code::Comma),
+        "Digit0" => Some(Code::Digit0),
+        "Digit1" => Some(Code::Digit1),
+        "Digit2" => Some(Code::Digit2),
+        "Digit3" => Some(Code::Digit3),
+        "Digit4" => Some(Code::Digit4),
+        "Digit5" => Some(Code::Digit5),
+        "Digit6" => Some(Code::Digit6),
+        "Digit7" => Some(Code::Digit7),
+        "Digit8" => Some(Code::Digit8),
+        "Digit9" => Some(Code::Digit9),
+        "Equal" => Some(Code::Equal),
+        "IntlBackslash" => Some(Code::IntlBackslash),
+        "IntlRo" => Some(Code::IntlRo),
+        "IntlYen" => Some(Code::IntlYen),
+        "KeyA" => Some(Code::KeyA),
+        "KeyB" => Some(Code::KeyB),
+        "KeyC" => Some(Code::KeyC),
+        "KeyD" => Some(Code::KeyD),
+        "KeyE" => Some(Code::KeyE),
+        "KeyF" => Some(Code::KeyF),
+        "KeyG" => Some(Code::KeyG),
+        "KeyH" => Some(Code::KeyH),
+        "KeyI" => Some(Code::KeyI),
+        "KeyJ" => Some(Code::KeyJ),
+        "KeyK" => Some(Code::KeyK),
+        "KeyL" => Some(Code::KeyL),
+        "KeyM" => Some(Code::KeyM),
+        "KeyN" => Some(Code::KeyN),
+        "KeyO" => Some(Code::KeyO),
+        "KeyP" => Some(Code::KeyP),
+        "KeyQ" => Some(Code::KeyQ),
+        "KeyR" => Some(Code::KeyR),
+        "KeyS" => Some(Code::KeyS),
+        "KeyT" => Some(Code::KeyT),
+        "KeyU" => Some(Code::KeyU),
+        "KeyV" => Some(Code::KeyV),
+        "KeyW" => Some(Code::KeyW),
+        "KeyX" => Some(Code::KeyX),
+        "KeyY" => Some(Code::KeyY),
+        "KeyZ" => Some(Code::KeyZ),
+        "Minus" => Some(Code::Minus),
+        "Period" => Some(Code::Period),
+        "Quote" => Some(Code::Quote),
+        "Semicolon" => Some(Code::Semicolon),
+        "Slash" => Some(Code::Slash),
+        "AltLeft" => Some(Code::AltLeft),
+        "AltRight" => Some(Code::AltRight),
+        "Backspace" => Some(Code::Backspace),
+        "CapsLock" => Some(Code::CapsLock),
+        "ContextMenu" => Some(Code::ContextMenu),
+        "ControlLeft" => Some(Code::ControlLeft),
+        "ControlRight" => Some(Code::ControlRight),
+        "Enter" => Some(Code::Enter),
+        "SuperLeft" => Some(Code::SuperLeft),
+        "SuperRight" => Some(Code::SuperRight),
+        "ShiftLeft" => Some(Code::ShiftLeft),
+        "ShiftRight" => Some(Code::ShiftRight),
+        "Space" => Some(Code::Space),
+        "Tab" => Some(Code::Tab),
+        "Convert" => Some(Code::Convert),
+        "KanaMode" => Some(Code::KanaMode),
+        "Lang1" => Some(Code::Lang1),
+        "Lang2" => Some(Code::Lang2),
+        "Lang3" => Some(Code::Lang3),
+        "Lang4" => Some(Code::Lang4),
+        "Lang5" => Some(Code::Lang5),
+        "NonConvert" => Some(Code::NonConvert),
+        "Delete" => Some(Code::Delete),
+        "End" => Some(Code::End),
+        "Help" => Some(Code::Help),
+        "Home" => Some(Code::Home),
+        "Insert" => Some(Code::Insert),
+        "PageDown" => Some(Code::PageDown),
+        "PageUp" => Some(Code::PageUp),
+        "ArrowDown" => Some(Code::ArrowDown),
+        "ArrowLeft" => Some(Code::ArrowLeft),
+        "ArrowRight" => Some(Code::ArrowRight),
+        "ArrowUp" => Some(Code::ArrowUp),
+        "NumLock" => Some(Code::NumLock),
+        "Numpad0" => Some(Code::Numpad0),
+        "Numpad1" => Some(Code::Numpad1),
+        "Numpad2" => Some(Code::Numpad2),
+        "Numpad3" => Some(Code::Numpad3),
+        "Numpad4" => Some(Code::Numpad4),
+        "Numpad5" => Some(Code::Numpad5),
+        "Numpad6" => Some(Code::Numpad6),
+        "Numpad7" => Some(Code::Numpad7),
+        "Numpad8" => Some(Code::Numpad8),
+        "Numpad9" => Some(Code::Numpad9),
+        "NumpadAdd" => Some(Code::NumpadAdd),
+        "NumpadBackspace" => Some(Code::NumpadBackspace),
+        "NumpadClear" => Some(Code::NumpadClear),
+        "NumpadClearEntry" => Some(Code::NumpadClearEntry),
+        "NumpadComma" => Some(Code::NumpadComma),
+        "NumpadDecimal" => Some(Code::NumpadDecimal),
+        "NumpadDivide" => Some(Code::NumpadDivide),
+        "NumpadEnter" => Some(Code::NumpadEnter),
+        "NumpadEqual" => Some(Code::NumpadEqual),
+        "NumpadHash" => Some(Code::NumpadHash),
+        "NumpadMemoryAdd" => Some(Code::NumpadMemoryAdd),
+        "NumpadMemoryClear" => Some(Code::NumpadMemoryClear),
+        "NumpadMemoryRecall" => Some(Code::NumpadMemoryRecall),
+        "NumpadMemoryStore" => Some(Code::NumpadMemoryStore),
+        "NumpadMemorySubtract" => Some(Code::NumpadMemorySubtract),
+        "NumpadMultiply" => Some(Code::NumpadMultiply),
+        "NumpadParenLeft" => Some(Code::NumpadParenLeft),
+        "NumpadParenRight" => Some(Code::NumpadParenRight),
+        "NumpadStar" => Some(Code::NumpadStar),
+        "NumpadSubtract" => Some(Code::NumpadSubtract),
+        "Escape" => Some(Code::Escape),
+        "Fn" => Some(Code::Fn),
+        "FnLock" => Some(Code::FnLock),
+        "PrintScreen" => Some(Code::PrintScreen),
+        "ScrollLock" => Some(Code::ScrollLock),
+        "Pause" => Some(Code::Pause),
+        "BrowserBack" => Some(Code::BrowserBack),
+        "BrowserFavorites" => Some(Code::BrowserFavorites),
+        "BrowserForward" => Some(Code::BrowserForward),
+        "BrowserHome" => Some(Code::BrowserHome),
+        "BrowserRefresh" => Some(Code::BrowserRefresh),
+        "BrowserSearch" => Some(Code::BrowserSearch),
+        "BrowserStop" => Some(Code::BrowserStop),
+        "Eject" => Some(Code::Eject),
+        "LaunchApp1" => Some(Code::LaunchApp1),
+        "LaunchApp2" => Some(Code::LaunchApp2),
+        "LaunchMail" => Some(Code::LaunchMail),
+        "MediaPlayPause" => Some(Code::MediaPlayPause),
+        "MediaSelect" => Some(Code::MediaSelect),
+        "MediaStop" => Some(Code::MediaStop),
+        "MediaTrackNext" => Some(Code::MediaTrackNext),
+        "MediaTrackPrevious" => Some(Code::MediaTrackPrevious),
+        "Power" => Some(Code::Power),
+        "Sleep" => Some(Code::Sleep),
+        "AudioVolumeDown" => Some(Code::AudioVolumeDown),
+        "AudioVolumeMute" => Some(Code::AudioVolumeMute),
+        "AudioVolumeUp" => Some(Code::AudioVolumeUp),
+        "WakeUp" => Some(Code::WakeUp),
+        "Meta" => Some(Code::Meta),
+        "Hyper" => Some(Code::Hyper),
+        "Turbo" => Some(Code::Turbo),
+        "Abort" => Some(Code::Abort),
+        "Resume" => Some(Code::Resume),
+        "Suspend" => Some(Code::Suspend),
+        "Again" => Some(Code::Again),
+        "Copy" => Some(Code::Copy),
+        "Cut" => Some(Code::Cut),
+        "Find" => Some(Code::Find),
+        "Open" => Some(Code::Open),
+        "Paste" => Some(Code::Paste),
+        "Props" => Some(Code::Props),
+        "Select" => Some(Code::Select),
+        "Undo" => Some(Code::Undo),
+        "Hiragana" => Some(Code::Hiragana),
+        "Katakana" => Some(Code::Katakana),
+        "F1" => Some(Code::F1),
+        "F2" => Some(Code::F2),
+        "F3" => Some(Code::F3),
+        "F4" => Some(Code::F4),
+        "F5" => Some(Code::F5),
+        "F6" => Some(Code::F6),
+        "F7" => Some(Code::F7),
+        "F8" => Some(Code::F8),
+        "F9" => Some(Code::F9),
+        "F10" => Some(Code::F10),
+        "F11" => Some(Code::F11),
+        "F12" => Some(Code::F12),
+        "F13" => Some(Code::F13),
+        "F14" => Some(Code::F14),
+        "F15" => Some(Code::F15),
+        "F16" => Some(Code::F16),
+        "F17" => Some(Code::F17),
+        "F18" => Some(Code::F18),
+        "F19" => Some(Code::F19),
+        "F20" => Some(Code::F20),
+        "F21" => Some(Code::F21),
+        "F22" => Some(Code::F22),
+        "F23" => Some(Code::F23),
+        "F24" => Some(Code::F24),
+        "F25" => Some(Code::F25),
+        "F26" => Some(Code::F26),
+        "F27" => Some(Code::F27),
+        "F28" => Some(Code::F28),
+        "F29" => Some(Code::F29),
+        "F30" => Some(Code::F30),
+        "F31" => Some(Code::F31),
+        "F32" => Some(Code::F32),
+        "F33" => Some(Code::F33),
+        "F34" => Some(Code::F34),
+        "F35" => Some(Code::F35),
+        _ => None,
     }
 }

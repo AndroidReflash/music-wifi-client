@@ -10,10 +10,10 @@ pub fn draw(ui: &mut eframe::egui::Ui, app: &App, rect: Rect, center: Pos2, inte
     if !app.settings.show_visualizer {
         return;
     }
-    let bands = if app.smoothed_bands.is_empty() && !app.bands.is_empty() {
-        smooth_preview(&app.bands)
+    let bands = if app.playback.smoothed_bands.is_empty() && !app.playback.bands.is_empty() {
+        smooth_preview(&app.playback.bands)
     } else {
-        app.smoothed_bands.clone()
+        app.playback.smoothed_bands.clone()
     };
     if bands.is_empty() {
         return;
