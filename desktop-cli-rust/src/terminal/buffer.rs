@@ -1,4 +1,5 @@
 use crossterm::style::Color;
+use unicode_width::UnicodeWidthChar;
 
 use super::cell::Cell;
 
@@ -74,12 +75,36 @@ impl Buffer {
         bg: Color,
         max_width: u16,
     ) {
-        let cell = Cell::new(' ', fg, bg);
-        let chars = text.chars().take(usize::from(max_width));
-        for (offset, ch) in chars.enumerate() {
-            let offset = u16::try_from(offset).unwrap_or(u16::MAX);
-            let cell = Cell { ch, ..cell };
-            self.put(x.saturating_add(offset), y, cell);
+        let base = Cell::new(' ', fg, bg);
+        let mut used: u16 = 0;
+        for ch in text.chars() {
+            let width = ch.width().unwrap_or(0);
+            let width = u16::try_from(width).unwrap_or(u16::MAX);
+            if width == 0 {
+                continue;
+            }
+            if used.saturating_add(width) > max_width {
+                break;
+            }
+            let offset = used;
+            self.put(
+                x.saturating_add(offset),
+                y,
+                Cell { ch, ..base },
+            );
+            if width > 1 {
+                let fill = Cell { ch: ' ', ..base };
+                let mut extra: u16 = 1;
+                while extra < width {
+                    self.put(
+                        x.saturating_add(offset).saturating_add(extra),
+                        y,
+                        fill,
+                    );
+                    extra = extra.saturating_add(1);
+                }
+            }
+            used = used.saturating_add(width);
         }
     }
 

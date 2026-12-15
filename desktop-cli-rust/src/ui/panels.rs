@@ -1,7 +1,7 @@
 use crate::app::App;
 use crate::constants::{
     ACCENT, BG, BOTTOM_BORDER, DEVICES_PANEL_HEIGHT,
-    EQUALIZER_PANEL_HEIGHT, FG, HINT_ROWS, INNER_X, MIN_FRAME, MUTED,
+    EQUALIZER_PANEL_HEIGHT, FG, INNER_X, MIN_FRAME, MUTED,
     PANEL_BG, PANEL_MARGIN, PANEL_MAX_WIDTH, SELECTED_BG, SELECTED_FG,
     TEXT_X,
 };
@@ -9,19 +9,20 @@ use crate::terminal::{Buffer, Cell};
 use crate::ui::scroll;
 use crate::view::View;
 
-pub fn draw(app: &mut App) {
+pub fn draw(app: &mut App, hint_rows: u16) {
     match app.view {
         View::Tracks => {}
-        View::Equalizer => draw_equalizer(app),
-        View::Devices => draw_devices(app),
+        View::Equalizer => draw_equalizer(app, hint_rows),
+        View::Devices => draw_devices(app, hint_rows),
     }
 }
 
-fn draw_equalizer(app: &mut App) {
+fn draw_equalizer(app: &mut App, hint_rows: u16) {
     let (x, y, width, height) = bounds(
         app.frame.width(),
         app.frame.height(),
         EQUALIZER_PANEL_HEIGHT,
+        hint_rows,
     );
     if width < MIN_FRAME || height < MIN_FRAME {
         return;
@@ -83,11 +84,12 @@ fn draw_equalizer(app: &mut App) {
     );
 }
 
-fn draw_devices(app: &mut App) {
+fn draw_devices(app: &mut App, hint_rows: u16) {
     let (x, y, width, height) = bounds(
         app.frame.width(),
         app.frame.height(),
         DEVICES_PANEL_HEIGHT,
+        hint_rows,
     );
     if width < MIN_FRAME || height < MIN_FRAME {
         return;
@@ -174,11 +176,15 @@ pub(super) fn bounds(
     frame_width: u16,
     frame_height: u16,
     max_height: u16,
+    hint_rows: u16,
 ) -> (u16, u16, u16, u16) {
     let width = PANEL_MAX_WIDTH
         .min(frame_width.saturating_sub(PANEL_MARGIN * 2));
-    let available_height = frame_height
-        .saturating_sub(HINT_ROWS + BOTTOM_BORDER + INNER_X);
+    let available_height = frame_height.saturating_sub(
+        hint_rows
+            .saturating_add(BOTTOM_BORDER)
+            .saturating_add(INNER_X),
+    );
     let height = max_height.min(available_height);
     let x = frame_width.saturating_sub(width) / 2;
     let y = INNER_X

@@ -15,8 +15,8 @@ pub(super) struct Rect {
     pub height: u16,
 }
 
-pub fn track_rows(app: &App) -> u16 {
-    scroll::list_rows(app.frame.height())
+pub fn track_rows(app: &App, hint_rows: u16) -> u16 {
+    scroll::list_rows(app.frame.height(), hint_rows)
 }
 
 pub(super) fn list_width(app: &App) -> u16 {
@@ -28,12 +28,15 @@ pub(super) fn list_width(app: &App) -> u16 {
     column
 }
 
-pub(super) fn visualizer_rect(app: &App) -> Option<Rect> {
+pub(super) fn visualizer_rect(
+    app: &App,
+    hint_rows: u16,
+) -> Option<Rect> {
     if !visualizer_visible(app) {
         return None;
     }
     let width = column_width(app);
-    let rows = track_rows(app);
+    let rows = track_rows(app, hint_rows);
     if width == 0 || rows == 0 {
         return None;
     }
@@ -45,13 +48,16 @@ pub(super) fn visualizer_rect(app: &App) -> Option<Rect> {
     })
 }
 
-pub(super) fn cover_rect(app: &App) -> Option<Rect> {
+pub(super) fn cover_rect(
+    app: &App,
+    hint_rows: u16,
+) -> Option<Rect> {
     visible_cover_index(app)?;
     let width = column_width(app);
     if width < MIN_COLUMN_WIDTH {
         return None;
     }
-    let rows = track_rows(app);
+    let rows = track_rows(app, hint_rows);
     let height = cover_height(width, rows);
     if height == 0 {
         return None;

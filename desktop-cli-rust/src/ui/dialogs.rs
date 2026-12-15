@@ -17,29 +17,36 @@ use crate::dialog::Dialog;
 use crate::terminal::Cell;
 use crate::ui::{panels, scroll};
 
-pub(super) fn draw(app: &mut App) {
+pub(super) fn draw(app: &mut App, hint_rows: u16) {
     match app.dialog {
         None => {}
-        Some(Dialog::DeleteConfirm(index)) => draw_delete(app, index),
-        Some(Dialog::Settings) => draw_settings(app),
+        Some(Dialog::DeleteConfirm(index)) => {
+            draw_delete(app, index, hint_rows);
+        }
+        Some(Dialog::Settings) => draw_settings(app, hint_rows),
         Some(Dialog::GlobalHotkeys) => {
-            draw_global_hotkeys(app);
+            draw_global_hotkeys(app, hint_rows);
         }
         Some(Dialog::HotkeyCapture(action)) => {
-            draw_capture(app, action, false);
+            draw_capture(app, action, false, hint_rows);
         }
         Some(Dialog::GlobalHotkeyCapture(action)) => {
-            draw_capture(app, action, true);
+            draw_capture(app, action, true, hint_rows);
         }
-        Some(Dialog::FolderPicker) => draw_folder(app),
+        Some(Dialog::FolderPicker) => draw_folder(app, hint_rows),
     }
 }
 
-fn draw_delete(app: &mut App, index: usize) {
+fn draw_delete(
+    app: &mut App,
+    index: usize,
+    hint_rows: u16,
+) {
     let (x, y, width, height) = panels::bounds(
         app.frame.width(),
         app.frame.height(),
         DELETE_PANEL_HEIGHT,
+        hint_rows,
     );
     if width < MIN_FRAME || height < MIN_FRAME {
         return;
@@ -76,11 +83,13 @@ fn draw_capture(
     app: &mut App,
     action: HotkeyAction,
     global: bool,
+    hint_rows: u16,
 ) {
     let (x, y, width, height) = panels::bounds(
         app.frame.width(),
         app.frame.height(),
         CAPTURE_PANEL_HEIGHT,
+        hint_rows,
     );
     if width < MIN_FRAME || height < MIN_FRAME {
         return;
@@ -215,11 +224,12 @@ fn global_hotkeys_setting_line(app: &App) -> String {
     format!("Global hotkeys: on ({status})")
 }
 
-fn draw_global_hotkeys(app: &mut App) {
+fn draw_global_hotkeys(app: &mut App, hint_rows: u16) {
     let (x, y, width, height) = panels::bounds(
         app.frame.width(),
         app.frame.height(),
         SETTINGS_PANEL_HEIGHT,
+        hint_rows,
     );
     if width < MIN_FRAME || height < MIN_FRAME {
         return;
@@ -285,11 +295,12 @@ fn draw_global_hotkeys(app: &mut App) {
     }
 }
 
-fn draw_settings(app: &mut App) {
+fn draw_settings(app: &mut App, hint_rows: u16) {
     let (x, y, width, height) = panels::bounds(
         app.frame.width(),
         app.frame.height(),
         SETTINGS_PANEL_HEIGHT,
+        hint_rows,
     );
     if width < MIN_FRAME || height < MIN_FRAME {
         return;
@@ -335,11 +346,12 @@ fn draw_settings(app: &mut App) {
     }
 }
 
-fn draw_folder(app: &mut App) {
+fn draw_folder(app: &mut App, hint_rows: u16) {
     let (x, y, width, height) = panels::bounds(
         app.frame.width(),
         app.frame.height(),
         FOLDER_PANEL_HEIGHT,
+        hint_rows,
     );
     if width < MIN_FRAME || height < MIN_FRAME {
         return;

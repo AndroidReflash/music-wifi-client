@@ -13,8 +13,8 @@ use crate::terminal::{Buffer, Cell};
 
 use super::layout::{self, Rect};
 
-pub(super) fn draw(app: &mut App) {
-    let Some(rect) = layout::visualizer_rect(app) else {
+pub(super) fn draw(app: &mut App, hint_rows: u16) {
+    let Some(rect) = layout::visualizer_rect(app, hint_rows) else {
         return;
     };
     if rect.width == 0 || rect.height == 0 {

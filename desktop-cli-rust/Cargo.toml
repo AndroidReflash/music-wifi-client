@@ -11,6 +11,7 @@ path = "src/main.rs"
 crossterm = "0.29"
 desktop-core = { path = "../desktop-core" }
 player_core = { path = "../composeApp/src/main/rust" }
+unicode-width = "0.2"
 
 [build-dependencies]
 cc = "1"

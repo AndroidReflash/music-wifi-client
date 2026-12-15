@@ -7,8 +7,8 @@ use crate::terminal::Cell;
 
 use super::{layout, scroll};
 
-pub fn draw(app: &mut App) {
-    let rows = layout::track_rows(app);
+pub fn draw(app: &mut App, hint_rows: u16) {
+    let rows = layout::track_rows(app, hint_rows);
     let list_width = layout::list_width(app);
     if rows == 0 || list_width < INNER_X * 2 {
         return;

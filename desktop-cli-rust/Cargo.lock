@@ -1228,6 +1228,7 @@ dependencies = [
  "crossterm",
  "desktop-core",
  "player_core",
+ "unicode-width",
 ]
 
 [[package]]

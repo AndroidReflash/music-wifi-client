@@ -1,7 +1,11 @@
-use crate::constants::{BOTTOM_BORDER, HINT_ROWS, LIST_TOP};
+use crate::constants::{BOTTOM_BORDER, LIST_TOP};
 
-pub fn list_rows(height: u16) -> u16 {
-    height.saturating_sub(LIST_TOP + HINT_ROWS + BOTTOM_BORDER)
+pub fn list_rows(height: u16, hint_rows: u16) -> u16 {
+    height.saturating_sub(
+        LIST_TOP
+            .saturating_add(hint_rows)
+            .saturating_add(BOTTOM_BORDER),
+    )
 }
 
 pub fn visible_start(current: usize, selected: usize, rows: u16) -> usize {

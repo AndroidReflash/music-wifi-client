@@ -6,10 +6,11 @@ use log::{debug, info};
 use anyhow::{anyhow, Context, Result};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{
-    BufferSize, Device, Host, OutputCallbackInfo, SampleFormat, Stream, StreamConfig,
+    BufferSize, Device, FromSample, Host, OutputCallbackInfo, Sample,
+    SampleFormat, SizedSample, Stream, StreamConfig,
     SupportedBufferSize,
 };
-use rtrb::{Producer, RingBuffer};
+use rtrb::{Consumer, Producer, RingBuffer};
 
 use crate::player::decoder::PcmSpec;
 
@@ -150,12 +151,12 @@ impl Shared {
 
 /// Имена устройств вывода, на которых звук действительно заиграет.
 ///
-/// Отбираются те, кто ответил на `default_output_config()` и принимает `f32`: вывод написан
-/// только под него, и показывать то, на чём открытие кончится ошибкой, незачем. На Linux ALSA
-/// отдаёт вперемешку общие входы (`default`, `pulse`, `pipewire`) и сырые устройства
-/// (`hw:CARD=…`, `front:CARD=…`); этот отбор — единственное, что отличает список для человека от
-/// списка для отладки, и он же убирает сырые устройства, занятые сервером звука: на опросе они
-/// не открываются.
+/// Отбираются те, кто ответил на `default_output_config()` форматом, который вывод
+/// умеет преобразовать: показывать то, на чём открытие кончится ошибкой, незачем.
+/// На Linux ALSA отдаёт вперемешку общие входы (`default`, `pulse`, `pipewire`)
+/// и сырые устройства (`hw:CARD=…`, `front:CARD=…`); этот отбор — единственное,
+/// что отличает список для человека от списка для отладки, и он же убирает сырые
+/// устройства, занятые сервером звука: на опросе они не открываются.
 ///
 /// Опрос каждого устройства стоит времени — на Android это вызовы через JNI, — поэтому звать это
 /// надо тогда, когда открывают настройки, а не по ходу воспроизведения.
@@ -168,12 +169,28 @@ pub fn output_device_names() -> Result<Vec<String>> {
     Ok(devices
         .filter_map(|device| {
             let config = device.default_output_config().ok()?;
-            if config.sample_format() != SampleFormat::F32 {
+            if !format_supported(config.sample_format()) {
                 return None;
             }
             device.name().ok()
         })
         .collect())
+}
+
+fn format_supported(format: SampleFormat) -> bool {
+    matches!(
+        format,
+        SampleFormat::I8
+            | SampleFormat::I16
+            | SampleFormat::I32
+            | SampleFormat::I64
+            | SampleFormat::U8
+            | SampleFormat::U16
+            | SampleFormat::U32
+            | SampleFormat::U64
+            | SampleFormat::F32
+            | SampleFormat::F64
+    )
 }
 
 /// Устройство с таким именем среди устройств вывода.
@@ -402,15 +419,20 @@ impl AudioOutput {
             );
         })
         .inspect_err(|err| {
-            let dev_name = device.name().unwrap_or_else(|_| "неизвестно".into());
-            debug!("Сообщение от build из audio_output.rs: ошибка получения конфига для «{dev_name}»: {err:?}");
+            let dev_name = device
+                .name()
+                .unwrap_or_else(|_| "неизвестно".into());
+            debug!(
+                "Сообщение от build из audio_output.rs: ошибка получения конфига для «{dev_name}»: {err:?}"
+            );
         })
         .context("устройство не сообщило свой формат")?;
 
-        if supported.sample_format() != SampleFormat::F32 {
+        let sample_format = supported.sample_format();
+        if !format_supported(sample_format) {
             return Err(anyhow!(
-                "устройство принимает отсчёты в формате {:?}, а вывод написан только под f32",
-                supported.sample_format()
+                "устройство принимает формат {sample_format}, \
+                 а вывод этот формат не поддерживает"
             ));
         }
 
@@ -419,8 +441,8 @@ impl AudioOutput {
         if supported.channels() == 0 {
             return Err(anyhow!("устройство объявило ноль каналов"));
         }
-        let bytes_per_frame =
-            u32::from(supported.channels()) * supported.sample_format().sample_size() as u32;
+        let bytes_per_frame = u32::from(supported.channels())
+            * sample_format.sample_size() as u32;
 
         // Устройство может не уметь буфер желаемой длины; тогда берётся ближайшая
         // длина из того, что оно объявило, и она видна снаружи через `buffer_frames`.
@@ -458,7 +480,8 @@ impl AudioOutput {
             channels: config.channels,
         };
         let ring_samples = buffer_frames as usize * usize::from(spec.channels) * RING_BUFFERS;
-        let (producer, mut consumer) = RingBuffer::<f32>::new(ring_samples);
+        let (producer, consumer) =
+            RingBuffer::<f32>::new(ring_samples);
 
         // Всё согласовано, и дальше эти числа не меняются до закрытия плеера. Строка
         // стоит до `build_output_stream`, чтобы числа были в журнале и тогда, когда поток
@@ -499,76 +522,20 @@ impl AudioOutput {
             }
             None => Arc::new(Shared::new(spec, chosen)),
         };
-        let callback_shared = shared.clone();
-        let error_shared = shared.clone();
         // Частота у потока своя и до его закрытия не меняется, поэтому эквалайзер
         // создаётся вместе с потоком, и его коэффициенты всегда посчитаны под неё.
-        let mut equalizer = Equalizer::new(spec.sample_rate, spec.channels);
+        let equalizer = Equalizer::new(spec.sample_rate, spec.channels);
 
-        let stream = device
-            .build_output_stream(
-                &config,
-                move |data: &mut [f32], _: &OutputCallbackInfo| {
-                    callback_shared.callbacks.fetch_add(1, Ordering::Relaxed);
-
-                    // Просьба выбросить очередь. Чтение и списание целой порции — это
-                    // два атомарных счётчика, память здесь не трогается.
-                    if callback_shared.discard.swap(false, Ordering::Acquire) {
-                        equalizer.reset();
-                        let waiting = consumer.slots();
-                        if waiting > 0 {
-                            if let Ok(chunk) = consumer.read_chunk(waiting) {
-                                chunk.commit_all();
-                            }
-                        }
-                    }
-
-                    // Пауза. Кольцо не трогаем: то, что в нём лежит, дождётся
-                    // продолжения и заиграет с того же места.
-                    if !callback_shared.playing.load(Ordering::Acquire) {
-                        data.fill(0.0);
-                        callback_shared.mark_called();
-                        return;
-                    }
-
-                    let (popped, rest) = consumer.pop_partial_slice(data);
-                    callback_shared
-                        .delivered
-                        .fetch_add(popped.len() as u64, Ordering::Relaxed);
-                    callback_shared.mark_called();
-
-                    equalizer.sync(&callback_shared.eq);
-                    equalizer.process(popped);
-
-                    // Громкость — умножение на месте, здесь и только здесь. В потоке
-                    // декодирования это было бы дешевле, но менялась бы громкость не сразу, а
-                    // когда устройство доиграет кольцо, — до 372 мс на ползунке.
-                    let gain = f32::from_bits(callback_shared.gain.load(Ordering::Relaxed));
-                    for sample in popped.iter_mut() {
-                        *sample *= gain;
-                    }
-                    if !rest.is_empty() {
-                        // Кадры кончились. Отдать что-то колбэк обязан, и единственное,
-                        // что можно отдать, — тишина; счётчик говорит, сколько её было.
-                        callback_shared
-                            .starved
-                            .fetch_add(rest.len() as u64, Ordering::Relaxed);
-                        rest.fill(0.0);
-                    }
-                },
-                move |err| {
-                    // Пропажу устройства cpal приносит сюда же, обычной ошибкой потока.
-                    // Отличать её от прочих незачем: любая ошибка потока означает, что
-                    // кадры больше никто не забирает, и лечится она одинаково.
-                    error_shared.failed.store(true, Ordering::Release);
-                    match error_shared.errors.lock() {
-                        Ok(mut errors) => errors.push(err.to_string()),
-                        Err(poisoned) => poisoned.into_inner().push(err.to_string()),
-                    }
-                },
-                None,
-            )
-            .context("поток вывода не построился")?;
+        let stream = build_stream_for_format(
+            &device,
+            &config,
+            sample_format,
+            usize::from(spec.channels),
+            shared.clone(),
+            consumer,
+            equalizer,
+        )
+        .context("поток вывода не построился")?;
 
         let period =
             Duration::from_secs_f64(f64::from(buffer_frames) / f64::from(spec.sample_rate));
@@ -743,4 +710,235 @@ impl AudioOutput {
         drop(self.stream);
         Ok(())
     }
+}
+
+fn build_stream_for_format(
+    device: &Device,
+    config: &StreamConfig,
+    format: SampleFormat,
+    channels: usize,
+    shared: Arc<Shared>,
+    consumer: Consumer<f32>,
+    equalizer: Equalizer,
+) -> Result<Stream> {
+    match format {
+        SampleFormat::I8 => build_stream::<i8>(
+            device,
+            config,
+            channels,
+            shared,
+            consumer,
+            equalizer,
+        ),
+        SampleFormat::I16 => build_stream::<i16>(
+            device,
+            config,
+            channels,
+            shared,
+            consumer,
+            equalizer,
+        ),
+        SampleFormat::I32 => build_stream::<i32>(
+            device,
+            config,
+            channels,
+            shared,
+            consumer,
+            equalizer,
+        ),
+        SampleFormat::I64 => build_stream::<i64>(
+            device,
+            config,
+            channels,
+            shared,
+            consumer,
+            equalizer,
+        ),
+        SampleFormat::U8 => build_stream::<u8>(
+            device,
+            config,
+            channels,
+            shared,
+            consumer,
+            equalizer,
+        ),
+        SampleFormat::U16 => build_stream::<u16>(
+            device,
+            config,
+            channels,
+            shared,
+            consumer,
+            equalizer,
+        ),
+        SampleFormat::U32 => build_stream::<u32>(
+            device,
+            config,
+            channels,
+            shared,
+            consumer,
+            equalizer,
+        ),
+        SampleFormat::U64 => build_stream::<u64>(
+            device,
+            config,
+            channels,
+            shared,
+            consumer,
+            equalizer,
+        ),
+        SampleFormat::F32 => build_stream::<f32>(
+            device,
+            config,
+            channels,
+            shared,
+            consumer,
+            equalizer,
+        ),
+        SampleFormat::F64 => build_stream::<f64>(
+            device,
+            config,
+            channels,
+            shared,
+            consumer,
+            equalizer,
+        ),
+        other => Err(anyhow!(
+            "устройство принимает формат {other}, \
+             а вывод этот формат не поддерживает"
+        )),
+    }
+}
+
+fn build_stream<T>(
+    device: &Device,
+    config: &StreamConfig,
+    channels: usize,
+    shared: Arc<Shared>,
+    mut consumer: Consumer<f32>,
+    mut equalizer: Equalizer,
+) -> Result<Stream>
+where
+    T: SizedSample + FromSample<f32>,
+{
+    let mut frame = vec![0.0f32; channels];
+    let callback_shared = shared.clone();
+    let error_shared = shared;
+    let stream = device.build_output_stream::<T, _, _>(
+        config,
+        move |data: &mut [T], _: &OutputCallbackInfo| {
+            render(
+                data,
+                &callback_shared,
+                &mut consumer,
+                &mut equalizer,
+                &mut frame,
+            );
+        },
+        move |err| {
+            error_shared.failed.store(true, Ordering::Release);
+            match error_shared.errors.lock() {
+                Ok(mut errors) => errors.push(err.to_string()),
+                Err(poisoned) => {
+                    poisoned.into_inner().push(err.to_string());
+                }
+            }
+        },
+        None,
+    )?;
+    Ok(stream)
+}
+
+fn render<T>(
+    data: &mut [T],
+    shared: &Shared,
+    consumer: &mut Consumer<f32>,
+    equalizer: &mut Equalizer,
+    frame: &mut [f32],
+)
+where
+    T: SizedSample + FromSample<f32>,
+{
+    shared.callbacks.fetch_add(1, Ordering::Relaxed);
+
+    if shared.discard.swap(false, Ordering::Acquire) {
+        equalizer.reset();
+        let waiting = consumer.slots();
+        if waiting > 0 {
+            if let Ok(chunk) = consumer.read_chunk(waiting) {
+                chunk.commit_all();
+            }
+        }
+    }
+
+    if !shared.playing.load(Ordering::Acquire) {
+        data.fill(T::EQUILIBRIUM);
+        shared.mark_called();
+        return;
+    }
+
+    equalizer.sync(&shared.eq);
+    let gain = f32::from_bits(
+        shared.gain.load(Ordering::Relaxed),
+    );
+    let channels = frame.len();
+    let take = consumer.slots().min(data.len());
+    if take > 0 {
+        match consumer.read_chunk(take) {
+            Ok(chunk) => {
+                let (first, second) = chunk.as_slices();
+                let mut index = 0;
+                while index + channels <= take {
+                    for (channel, slot) in
+                        frame.iter_mut().enumerate()
+                    {
+                        let at = index + channel;
+                        *slot = if at < first.len() {
+                            first[at]
+                        } else {
+                            second[at - first.len()]
+                        };
+                    }
+                    equalizer.process(frame);
+                    for (channel, slot) in
+                        frame.iter().enumerate()
+                    {
+                        data[index + channel] =
+                            T::from_sample(*slot * gain);
+                    }
+                    index += channels;
+                }
+                while index < take {
+                    let value = if index < first.len() {
+                        first[index]
+                    } else {
+                        second[index - first.len()]
+                    };
+                    data[index] = T::from_sample(value * gain);
+                    index += 1;
+                }
+                chunk.commit_all();
+            }
+            Err(_) => {
+                data.fill(T::EQUILIBRIUM);
+                shared
+                    .starved
+                    .fetch_add(data.len() as u64, Ordering::Relaxed);
+                shared.mark_called();
+                return;
+            }
+        }
+    }
+    shared
+        .delivered
+        .fetch_add(take as u64, Ordering::Relaxed);
+    if take < data.len() {
+        data[take..].fill(T::EQUILIBRIUM);
+        shared
+            .starved
+            .fetch_add(
+                (data.len() - take) as u64,
+                Ordering::Relaxed,
+            );
+    }
+    shared.mark_called();
 }

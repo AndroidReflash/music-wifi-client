@@ -27,8 +27,8 @@ use player_core::{
 };
 
 use crate::constants::{
-    EQ_NEUTRAL_DB, EQ_STEP_DB, MAX_VOLUME, MIN_VOLUME, SEEK_STEP_MS,
-    SETTINGS_FIXED_ROWS, SETTINGS_ROW_COVER,
+    BOTTOM_BORDER, EQ_NEUTRAL_DB, EQ_STEP_DB, LIST_TOP, MAX_VOLUME,
+    MIN_VOLUME, SEEK_STEP_MS, SETTINGS_FIXED_ROWS, SETTINGS_ROW_COVER,
     SETTINGS_ROW_FOLDER, SETTINGS_ROW_GLOBAL_BINDINGS,
     SETTINGS_ROW_GLOBAL_HOTKEYS, SETTINGS_ROW_VISUALIZER,
     SETTINGS_ROW_VISUALIZER_RING, VOLUME_STEP,
@@ -499,11 +499,11 @@ impl App {
             KeyCode::Up => self.move_selection(-1),
             KeyCode::Down => self.move_selection(1),
             KeyCode::PageUp => {
-                let step = ui::track_rows(self) as isize;
+                let step = self.track_page_step();
                 self.move_selection(-step);
             }
             KeyCode::PageDown => {
-                let step = ui::track_rows(self) as isize;
+                let step = self.track_page_step();
                 self.move_selection(step);
             }
             KeyCode::Home => self.select_first(),
@@ -681,13 +681,13 @@ impl App {
                     (current + 1).clamp(0, (total - 1) as isize) as usize;
             }
             KeyCode::PageUp => {
-                let step = ui::list_rows(self.frame.height()) as isize;
+                let step = self.panel_page_step();
                 let current = self.settings_selected as isize;
                 self.settings_selected =
                     (current - step).clamp(0, (total - 1) as isize) as usize;
             }
             KeyCode::PageDown => {
-                let step = ui::list_rows(self.frame.height()) as isize;
+                let step = self.panel_page_step();
                 let current = self.settings_selected as isize;
                 self.settings_selected =
                     (current + step).clamp(0, (total - 1) as isize) as usize;
@@ -755,6 +755,21 @@ impl App {
         }
     }
 
+    fn track_page_step(&self) -> isize {
+        let hint_rows = ui::hint_rows_for(self, self.frame.width());
+        ui::track_rows(self, hint_rows) as isize
+    }
+
+    fn panel_page_step(&self) -> isize {
+        let hint_rows = ui::hint_rows_for(self, self.frame.width());
+        let rows = self
+            .frame
+            .height()
+            .saturating_sub(hint_rows)
+            .saturating_sub(LIST_TOP + BOTTOM_BORDER);
+        rows.max(1) as isize
+    }
+
     fn key_hotkey_capture(
         &mut self,
         action: HotkeyAction,
@@ -804,16 +819,14 @@ impl App {
                     as usize;
             }
             KeyCode::PageUp => {
-                let step =
-                    ui::list_rows(self.frame.height()) as isize;
+                let step = self.panel_page_step();
                 let current = self.global_hotkeys_selected as isize;
                 self.global_hotkeys_selected = (current - step)
                     .clamp(0, (total - 1) as isize)
                     as usize;
             }
             KeyCode::PageDown => {
-                let step =
-                    ui::list_rows(self.frame.height()) as isize;
+                let step = self.panel_page_step();
                 let current = self.global_hotkeys_selected as isize;
                 self.global_hotkeys_selected = (current + step)
                     .clamp(0, (total - 1) as isize)
@@ -1041,14 +1054,14 @@ impl App {
                         as usize;
             }
             KeyCode::PageUp => {
-                let step = ui::list_rows(self.frame.height()) as isize;
+                let step = self.panel_page_step();
                 let current = self.folder_selected as isize;
                 self.folder_selected = (current - step)
                     .clamp(0, (total.max(1) - 1) as isize)
                     as usize;
             }
             KeyCode::PageDown => {
-                let step = ui::list_rows(self.frame.height()) as isize;
+                let step = self.panel_page_step();
                 let current = self.folder_selected as isize;
                 self.folder_selected = (current + step)
                     .clamp(0, (total.max(1) - 1) as isize)

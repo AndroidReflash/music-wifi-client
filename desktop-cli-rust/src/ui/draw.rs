@@ -1,27 +1,34 @@
-use desktop_core::settings::{format_binding, HotkeyAction};
 use player_core::PlayerState;
 
 use crate::app::App;
 use crate::constants::{
-    BG, BOTTOM_BORDER, ERROR, FG, HINT_ROWS, INNER_X, MIN_FRAME, MUTED,
-    PERCENT, SEPARATOR_ROW, STATUS_ROW, TEXT_X, TOP_ROW,
+    BG, FG, INNER_X, MIN_FRAME, MUTED, PERCENT, SEPARATOR_ROW,
+    STATUS_ROW, TEXT_X, TOP_ROW,
 };
-use crate::dialog::Dialog;
 use crate::terminal::Cell;
-use crate::ui::{cover, dialogs, format, list, panels, visualizer};
-use crate::view::View;
+use crate::ui::{
+    cover, dialogs, format, hints, list, panels, visualizer,
+};
 
 pub fn render(app: &mut App) {
     app.frame.clear();
+    let width = app.frame.width();
+    let height = app.frame.height();
+    let (min_width, min_height) = hints::min_size(app, width);
+    if width < min_width || height < min_height {
+        hints::draw_too_small(app, min_width, min_height);
+        return;
+    }
+    let hint_rows = hints::hint_rows_for(app, width);
     draw_frame(app);
     draw_status(app);
     draw_separator(app);
-    list::draw(app);
-    cover::draw(app);
-    visualizer::draw(app);
-    panels::draw(app);
-    dialogs::draw(app);
-    draw_hints(app);
+    list::draw(app, hint_rows);
+    cover::draw(app, hint_rows);
+    visualizer::draw(app, hint_rows);
+    panels::draw(app, hint_rows);
+    dialogs::draw(app, hint_rows);
+    hints::draw(app, hint_rows);
 }
 
 fn draw_frame(app: &mut App) {
@@ -113,128 +120,6 @@ fn draw_separator(app: &mut App) {
     for x in INNER_X..right {
         app.frame.put(x, SEPARATOR_ROW, Cell::new('-', MUTED, BG));
     }
-}
-
-fn binding_label(app: &App, action: HotkeyAction) -> String {
-    app.settings
-        .terminal_hotkeys
-        .get(&action)
-        .map(format_binding)
-        .unwrap_or_else(|| "none".to_owned())
-}
-
-fn track_hints(app: &App) -> (String, String) {
-    let first = format!(
-        "[Up/Down] - \"select\"  [Enter] - \"play\"  [{}] - \
-         \"pause\"  [{}] - \"next\"  [{}] - \"prev\"  [/] - \
-         \"search\"  [Del] - \"delete\"  [F2] - \"settings\"",
-        binding_label(app, HotkeyAction::PlayPause),
-        binding_label(app, HotkeyAction::Next),
-        binding_label(app, HotkeyAction::Previous),
-    );
-    let second = format!(
-        "[{}] - \"rewind\"  [{}] - \"forward\"  [{}] - \
-         \"volume down\"  [{}] - \"volume up\"  [{}] - \
-         \"shuffle\"  [{}] - \"repeat\"  [E] - \"eq\"  [D] - \
-         \"devices\"  [Q] - \"quit\"",
-        binding_label(app, HotkeyAction::Rewind),
-        binding_label(app, HotkeyAction::Forward),
-        binding_label(app, HotkeyAction::VolumeDown),
-        binding_label(app, HotkeyAction::VolumeUp),
-        binding_label(app, HotkeyAction::Shuffle),
-        binding_label(app, HotkeyAction::Repeat),
-    );
-    (first, second)
-}
-
-fn state_hints(app: &App) -> (String, String) {
-    if app.search_active {
-        return (
-            "[/] - \"filter\"  [Enter] - \"apply\"  [Esc] - \
-             \"cancel\""
-                .to_owned(),
-            "[Backspace] - \"delete char\"".to_owned(),
-        );
-    }
-    match app.dialog {
-        Some(Dialog::DeleteConfirm(_)) => (
-            "[Y] - \"confirm\"  [N] - \"cancel\"".to_owned(),
-            "[Esc] - \"cancel\"".to_owned(),
-        ),
-        Some(Dialog::Settings) => (
-            "[Up/Down] - \"select\"  [Enter] - \"change\"  \
-             [Del] - \"clear binding\""
-                .to_owned(),
-            "[Esc] - \"close\"".to_owned(),
-        ),
-        Some(Dialog::GlobalHotkeys) => (
-            "[Up/Down] - \"select\"  [Enter] - \"capture\"  \
-             [Del] - \"clear binding\""
-                .to_owned(),
-            "[Esc] - \"back\"".to_owned(),
-        ),
-        Some(Dialog::HotkeyCapture(_))
-        | Some(Dialog::GlobalHotkeyCapture(_)) => (
-            "[key] - \"capture\"  [Esc] - \"cancel\"".to_owned(),
-            String::new(),
-        ),
-        Some(Dialog::FolderPicker) => (
-            "[Up/Down] - \"select\"  [Enter] - \"open\"  \
-             [A] - \"apply\""
-                .to_owned(),
-            "[Esc] - \"back\"  [R] - \"refresh\"".to_owned(),
-        ),
-        None => match app.view {
-            View::Tracks => track_hints(app),
-            View::Equalizer => (
-                "[Up/Down] - \"band\"  [Left/Right] - \"gain\"  \
-                 [0] - \"reset\"  [Esc] - \"close\""
-                    .to_owned(),
-                "[Q] - \"quit\"".to_owned(),
-            ),
-            View::Devices => (
-                "[Up/Down] - \"select\"  [Enter] - \"apply\"  \
-                 [R] - \"refresh\"  [Esc] - \"close\""
-                    .to_owned(),
-                "[Q] - \"quit\"".to_owned(),
-            ),
-        },
-    }
-}
-
-fn draw_hints(app: &mut App) {
-    let height = app.frame.height();
-    let width = app.frame.width();
-    if height <= HINT_ROWS + BOTTOM_BORDER || width < TEXT_X * 2 {
-        return;
-    }
-
-    let (first, second) = state_hints(app);
-    let first_row = height.saturating_sub(HINT_ROWS + BOTTOM_BORDER);
-    let second_row = first_row.saturating_add(INNER_X);
-    let available = width.saturating_sub(TEXT_X * 2);
-
-    match app.error.as_deref() {
-        Some(error) => app.frame.write_text(
-            TEXT_X,
-            first_row,
-            error,
-            ERROR,
-            BG,
-            available,
-        ),
-        None => app.frame.write_text(
-            TEXT_X,
-            first_row,
-            &first,
-            MUTED,
-            BG,
-            available,
-        ),
-    }
-
-    app.frame
-        .write_text(TEXT_X, second_row, &second, MUTED, BG, available);
 }
 
 fn title(app: &App) -> String {

@@ -26,8 +26,8 @@ pub struct RenderedCover {
     cells: Vec<Cell>,
 }
 
-pub(super) fn draw(app: &mut App) {
-    let Some(rect) = layout::cover_rect(app) else {
+pub(super) fn draw(app: &mut App, hint_rows: u16) {
+    let Some(rect) = layout::cover_rect(app, hint_rows) else {
         return;
     };
     let Some(index) = layout::visible_cover_index(app) else {
