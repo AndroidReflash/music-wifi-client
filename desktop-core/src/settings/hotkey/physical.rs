@@ -26,6 +26,10 @@ impl PhysicalKeyId {
         }
     }
 
+    pub fn is_escape(self) -> bool {
+        matches!(self, Self::Code(Code::Escape))
+    }
+
     pub fn display_name(self) -> String {
         match self {
             Self::Code(code) => code_name(code).to_owned(),

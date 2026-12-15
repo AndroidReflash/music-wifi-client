@@ -144,6 +144,7 @@ pub fn global_notice(app: &mut App, notice: hotkeys::GlobalHotkeyNotice) {
             app.combo.clear();
             perform_action(app, action);
         }
+        hotkeys::GlobalHotkeyNotice::Capture { .. } => {}
     }
 }
 

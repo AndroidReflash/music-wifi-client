@@ -152,10 +152,7 @@ fn setting_line(app: &App, index: usize) -> String {
         return global_hotkeys_setting_line(app);
     }
     if index == SETTINGS_ROW_GLOBAL_BINDINGS {
-        return format!(
-            "Global bindings (X11): {}",
-            app.settings.hotkeys.len(),
-        );
+        return "Global bindings (X11) ->".to_owned();
     }
     if index == SETTINGS_ROW_VISUALIZER {
         return format!(

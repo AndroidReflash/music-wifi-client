@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::env::var_os;
 use std::fs::{read_dir, remove_file};
 use std::io::{self, Write};
@@ -17,7 +18,8 @@ use desktop_core::player::{
     decode_cover, CoverImage, PlayerHandle, PlayerNotice,
 };
 use desktop_core::settings::{
-    self, HotkeyAction, MAX_TERMINAL_COMBO_KEYS, Settings,
+    self, HotkeyAction, HotkeyBinding, MAX_COMBO_KEYS,
+    MAX_TERMINAL_COMBO_KEYS, PhysicalKeyId, Settings,
 };
 use player_core::{
     equalizer_bands, equalizer_max_db, output_devices, Player, PlayerEvent,
@@ -83,6 +85,9 @@ pub struct App {
     pub(crate) global_hotkeys_state: GlobalHotkeysState,
     pub(crate) global_hotkeys_selected: usize,
     pub(crate) global_hotkeys_first: usize,
+    global_capture_pressed: BTreeSet<PhysicalKeyId>,
+    global_capture_max: BTreeSet<PhysicalKeyId>,
+    global_capture_committed: bool,
     global_hotkeys: GlobalHotkeysHandle,
     global_hotkeys_notices: Receiver<GlobalHotkeyNotice>,
     running: bool,
@@ -150,6 +155,9 @@ impl App {
             global_hotkeys_state: GlobalHotkeysState::Off,
             global_hotkeys_selected: 0,
             global_hotkeys_first: 0,
+            global_capture_pressed: BTreeSet::new(),
+            global_capture_max: BTreeSet::new(),
+            global_capture_committed: false,
             global_hotkeys,
             global_hotkeys_notices,
             running: true,
@@ -238,10 +246,31 @@ impl App {
     ) {
         match notice {
             GlobalHotkeyNotice::Status(state) => {
+                let unavailable = match &state {
+                    GlobalHotkeysState::Unavailable(reason) => {
+                        Some(reason.clone())
+                    }
+                    _ => None,
+                };
                 self.global_hotkeys_state = state;
+                if let Some(reason) = unavailable {
+                    if matches!(
+                        self.dialog,
+                        Some(Dialog::GlobalHotkeyCapture(_))
+                    ) {
+                        self.finish_global_capture();
+                        self.error = Some(format!(
+                            "глобальный захват недоступен: {reason}"
+                        ));
+                        self.dialog = Some(Dialog::GlobalHotkeys);
+                    }
+                }
             }
             GlobalHotkeyNotice::Action(action) => {
                 self.run_action(action);
+            }
+            GlobalHotkeyNotice::Capture { key, pressed } => {
+                self.handle_global_capture_key(key, pressed);
             }
         }
     }
@@ -801,8 +830,7 @@ impl App {
                     .get(self.global_hotkeys_selected)
                     .copied()
                 {
-                    self.dialog =
-                        Some(Dialog::GlobalHotkeyCapture(action));
+                    self.begin_global_capture(action);
                 }
             }
             KeyCode::Delete => {
@@ -823,22 +851,85 @@ impl App {
         }
     }
 
+    fn begin_global_capture(&mut self, action: HotkeyAction) {
+        if let GlobalHotkeysState::Unavailable(reason) =
+            &self.global_hotkeys_state
+        {
+            self.error = Some(format!(
+                "глобальный захват недоступен: {reason}"
+            ));
+            return;
+        }
+        self.global_capture_pressed.clear();
+        self.global_capture_max.clear();
+        self.global_capture_committed = false;
+        self.error = None;
+        self.dialog = Some(Dialog::GlobalHotkeyCapture(action));
+        self.global_hotkeys.start_capture();
+    }
+
     fn key_global_hotkey_capture(
         &mut self,
-        action: HotkeyAction,
+        _action: HotkeyAction,
         key: KeyEvent,
     ) {
         if key.code == KeyCode::Esc && key.modifiers.is_empty() {
-            self.error = None;
-            self.dialog = Some(Dialog::GlobalHotkeys);
+            self.cancel_global_capture();
+        }
+    }
+
+    fn handle_global_capture_key(
+        &mut self,
+        key: PhysicalKeyId,
+        pressed: bool,
+    ) {
+        if !matches!(
+            self.dialog,
+            Some(Dialog::GlobalHotkeyCapture(_))
+        ) {
             return;
         }
-        let Some(binding) = keys::global_binding_from_event(&key)
+        if pressed && key.is_escape() {
+            self.cancel_global_capture();
+            return;
+        }
+        if self.global_capture_committed {
+            return;
+        }
+        if pressed {
+            if !self.global_capture_pressed.insert(key) {
+                return;
+            }
+            if self.global_capture_pressed.len()
+                > self.global_capture_max.len()
+            {
+                self.global_capture_max =
+                    self.global_capture_pressed.clone();
+            }
+            if self.global_capture_max.len() >= MAX_COMBO_KEYS {
+                self.commit_global_capture();
+            }
+        } else {
+            self.global_capture_pressed.remove(&key);
+            if !self.global_capture_max.is_empty() {
+                self.commit_global_capture();
+            }
+        }
+    }
+
+    fn commit_global_capture(&mut self) {
+        if self.global_capture_committed {
+            return;
+        }
+        let Some(Dialog::GlobalHotkeyCapture(action)) = self.dialog
         else {
-            self.error = Some(
-                "key is not supported for X11 global hotkeys"
-                    .to_owned(),
-            );
+            return;
+        };
+        self.global_capture_committed = true;
+        let keys = self.global_capture_max.clone();
+        let Some(binding) = HotkeyBinding::new(keys.into_iter())
+        else {
+            self.finish_global_capture();
             return;
         };
         let bindings = &mut self.settings.hotkeys;
@@ -848,8 +939,22 @@ impl App {
         bindings.insert(action, binding);
         self.error = None;
         self.save_settings();
+        self.finish_global_capture();
         self.sync_global_hotkeys();
         self.dialog = Some(Dialog::GlobalHotkeys);
+    }
+
+    fn cancel_global_capture(&mut self) {
+        self.finish_global_capture();
+        self.error = None;
+        self.dialog = Some(Dialog::GlobalHotkeys);
+    }
+
+    fn finish_global_capture(&mut self) {
+        self.global_hotkeys.stop_capture();
+        self.global_capture_pressed.clear();
+        self.global_capture_max.clear();
+        self.global_capture_committed = false;
     }
 
     fn open_folder_picker(&mut self) {
