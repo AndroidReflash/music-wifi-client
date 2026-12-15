@@ -47,9 +47,10 @@ pub fn key_pressed(app: &mut App, key: PhysicalKeyId, repeat: bool) {
         return;
     }
 
-    // Оконный ввод и глобальный перехват НЕ взаимоисключающие: оконное срабатывание
-    // не отключается при включённом «Глобально». Сочетания трекаются всегда (для отпускания),
-    // срабатывают вне поиска.
+    if global_active(app) {
+        return;
+    }
+
     let now = std::time::Instant::now();
     let actions = app.combo.key_down(key, repeat, &app.settings.hotkeys, now);
     let clear_after = !app.search_active && !actions.is_empty() && !actions.iter().any(|action| action.repeats());
@@ -83,6 +84,9 @@ pub fn key_released(app: &mut App, key: PhysicalKeyId) {
 
 /// Повторы удерживаемых сочетаний (перемотка/громкость); только оконные клавиши.
 pub fn repeat_tick(app: &mut App, now: std::time::Instant) {
+    if global_active(app) {
+        return;
+    }
     let actions = app.combo.tick(&app.settings.hotkeys, now);
     if !app.search_active {
         for action in actions {
@@ -131,6 +135,9 @@ pub fn global_notice(app: &mut App, notice: hotkeys::GlobalHotkeyNotice) {
     log::debug!("global_hotkey {notice:?}");
     match notice {
         hotkeys::GlobalHotkeyNotice::Status(state) => {
+            if matches!(state, GlobalHotkeysState::Active { .. }) {
+                app.combo.clear();
+            }
             app.global_hotkeys_state = state;
         }
         hotkeys::GlobalHotkeyNotice::Action(action) => {

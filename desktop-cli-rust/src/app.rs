@@ -454,6 +454,9 @@ impl App {
     }
 
     fn key_tracks(&mut self, key: KeyEvent) {
+        if self.global_owns_key(&key) {
+            return;
+        }
         if let Some(action) =
             keys::action_for(&self.settings.terminal_hotkeys, &key)
         {
@@ -493,6 +496,24 @@ impl App {
             }
             _ => {}
         }
+    }
+
+    fn global_owns_key(&self, key: &KeyEvent) -> bool {
+        if !self.settings.hotkeys_global
+            || !matches!(
+                self.global_hotkeys_state,
+                GlobalHotkeysState::Active { .. }
+            )
+        {
+            return false;
+        }
+        let Some(binding) = keys::global_binding_from_event(key) else {
+            return false;
+        };
+        self.settings
+            .hotkeys
+            .values()
+            .any(|bound| bound == &binding)
     }
 
     fn run_action(&mut self, action: HotkeyAction) {
