@@ -468,7 +468,8 @@ impl AudioOutput {
 
         let mut config: StreamConfig = supported.into();
         config.buffer_size = match wanted {
-            Some(frames) => BufferSize::Fixed(frames),
+        //    Some(frames) => BufferSize::Fixed(frames),
+            Some(frames) => BufferSize::Default,
             None => BufferSize::Default,
         };
         // Когда длину выбирает устройство, заранее она неизвестна, и на ожидание берётся
